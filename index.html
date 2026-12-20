@@ -1,0 +1,1306 @@
+<!DOCTYPE html>
+<html lang="ms">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Sistem Rekod Pembaikian Handphone</title>
+    <!-- Menggunakan Tailwind CSS untuk penggayaan moden dan responsif -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Menggunakan Font Inter dari Google Fonts -->
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+    <!-- Menggunakan Lucide Icons untuk ikon yang kemas -->
+    <script src="https://unpkg.com/lucide@latest"></script>
+    <!-- Google Identity Services (Log Masuk Google) -->
+    <script src="https://accounts.google.com/gsi/client"></script>
+    <style>
+        body {
+            font-family: 'Inter', sans-serif;
+        }
+        /* Animasi halus untuk modal dan notifikasi */
+        @keyframes fadeIn {
+            from { opacity: 0; transform: translateY(-10px); }
+            to { opacity: 1; transform: translateY(0); }
+        }
+        .animate-fade-in {
+            animation: fadeIn 0.25s ease-out forwards;
+        }
+        /* Gaya khas untuk cetakan (Print) */
+        @media print {
+            .no-print { display: none !important; }
+            body { background: white !important; }
+            .shadow-sm, .shadow-md, .shadow-lg { box-shadow: none !important; }
+        }
+    </style>
+</head>
+<body class="bg-slate-50 text-slate-800 min-h-screen flex flex-col">
+
+    <!-- Notifikasi Toast (Ganti alert) -->
+    <div id="toast-container" class="fixed top-4 right-4 z-50 flex flex-col gap-2 pointer-events-none"></div>
+
+    <!-- Header / Navigasi Atas -->
+    <header class="bg-indigo-700 text-white shadow-md sticky top-0 z-30 no-print">
+        <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-4 flex flex-col sm:flex-row justify-between items-center gap-4">
+            <div class="flex items-center gap-3">
+                <div class="bg-white/10 p-2.5 rounded-xl backdrop-blur-sm">
+                    <i data-lucide="smartphone" class="w-6 h-6 text-indigo-200"></i>
+                </div>
+                <div>
+                    <h1 class="text-xl font-bold tracking-tight">Zackmeri69 FixTrack</h1>
+                    <p class="text-xs text-indigo-200">Sistem Rekod Pembaikian Handphone (Auto-Simpan)</p>
+                </div>
+            </div>
+            
+            <div class="flex flex-wrap items-center gap-2 w-full sm:w-auto justify-end">
+                <!-- Kawasan Log Masuk Google -->
+                <div id="google-auth-area" class="flex items-center"></div>
+                <button onclick="exportToCSV()" class="flex items-center gap-2 bg-indigo-600 hover:bg-indigo-500 text-white px-3.5 py-2 rounded-lg text-sm font-medium transition border border-indigo-500 shadow-sm">
+                    <i data-lucide="download" class="w-4 h-4"></i>
+                    <span>Eksport CSV</span>
+                </button>
+                <button onclick="window.print()" class="flex items-center gap-2 bg-white text-indigo-700 hover:bg-indigo-50 px-3.5 py-2 rounded-lg text-sm font-medium transition shadow-sm">
+                    <i data-lucide="printer" class="w-4 h-4"></i>
+                    <span class="hidden sm:inline">Cetak</span>
+                </button>
+            </div>
+        </div>
+    </header>
+
+    <!-- Kandungan Utama -->
+    <main class="flex-grow max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-6 space-y-6">
+
+        <!-- Notis persediaan Google (dipapar jika Client ID belum ditetapkan) -->
+        <div id="google-setup-notice" class="hidden bg-amber-50 border border-amber-200 text-amber-900 rounded-2xl px-5 py-4 text-sm no-print">
+            <div class="flex items-start gap-3">
+                <i data-lucide="key-round" class="w-5 h-5 text-amber-600 mt-0.5 shrink-0"></i>
+                <div>
+                    <p class="font-semibold">Log masuk Google belum dikonfigurasi</p>
+                    <p class="text-amber-800 mt-0.5">Tetapkan <code class="font-mono bg-amber-100 px-1 rounded">GOOGLE_CONFIG.CLIENT_ID</code> dalam kod dan daftarkan alamat halaman ini di Google Cloud Console. Lihat fail <span class="font-medium">GOOGLE-LOGIN-SETUP.md</span> untuk langkah lengkap. Aplikasi masih boleh digunakan dalam mod setempat buat masa ini.</p>
+                </div>
+            </div>
+        </div>
+
+        <!-- Kad Ringkasan Kewangan (Grand Totals) -->
+        <section class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+            <!-- Jumlah Rekod -->
+            <div class="bg-white p-5 rounded-2xl shadow-sm border border-slate-200/80 flex items-center justify-between">
+                <div>
+                    <p class="text-xs font-semibold uppercase tracking-wider text-slate-400">Jumlah Baiki</p>
+                    <h3 id="stat-count" class="text-2xl font-bold text-slate-800 mt-1">0 Unit</h3>
+                    <p class="text-xs text-slate-500 mt-1" id="stat-filter-label">Semua rekod</p>
+                </div>
+                <div class="w-12 h-12 rounded-xl bg-blue-50 text-blue-600 flex items-center justify-center">
+                    <i data-lucide="wrench" class="w-6 h-6"></i>
+                </div>
+            </div>
+
+            <!-- Grand Total Cost (Kos Modal) -->
+            <div class="bg-white p-5 rounded-2xl shadow-sm border border-slate-200/80 flex items-center justify-between">
+                <div>
+                    <p class="text-xs font-semibold uppercase tracking-wider text-slate-400">Grand Total Cost</p>
+                    <h3 id="stat-cost" class="text-2xl font-bold text-rose-600 mt-1">RM 0.00</h3>
+                    <p class="text-xs text-slate-500 mt-1">Jumlah kos alat ganti</p>
+                </div>
+                <div class="w-12 h-12 rounded-xl bg-rose-50 text-rose-600 flex items-center justify-center">
+                    <i data-lucide="trending-down" class="w-6 h-6"></i>
+                </div>
+            </div>
+
+            <!-- Grand Total Price (Jualan Kasar) -->
+            <div class="bg-white p-5 rounded-2xl shadow-sm border border-slate-200/80 flex items-center justify-between">
+                <div>
+                    <p class="text-xs font-semibold uppercase tracking-wider text-slate-400">Grand Total Price</p>
+                    <h3 id="stat-price" class="text-2xl font-bold text-indigo-600 mt-1">RM 0.00</h3>
+                    <p class="text-xs text-slate-500 mt-1">Jumlah bayaran pelanggan</p>
+                </div>
+                <div class="w-12 h-12 rounded-xl bg-indigo-50 text-indigo-600 flex items-center justify-center">
+                    <i data-lucide="wallet" class="w-6 h-6"></i>
+                </div>
+            </div>
+
+            <!-- Grand Total Profit (Untung Bersih) -->
+            <div class="bg-gradient-to-br from-emerald-600 to-teal-700 p-5 rounded-2xl shadow-md text-white flex items-center justify-between">
+                <div>
+                    <p class="text-xs font-semibold uppercase tracking-wider text-emerald-100">Grand Total Untung</p>
+                    <h3 id="stat-profit" class="text-2xl font-bold mt-1">RM 0.00</h3>
+                    <p class="text-xs text-emerald-100 mt-1">Price - Cost (Bersih)</p>
+                </div>
+                <div class="w-12 h-12 rounded-xl bg-white/15 backdrop-blur-sm text-white flex items-center justify-center">
+                    <i data-lucide="badge-dollar-sign" class="w-6 h-6"></i>
+                </div>
+            </div>
+        </section>
+
+        <!-- Borang Tambah / Kemaskini Rekod -->
+        <section class="bg-white rounded-2xl shadow-sm border border-slate-200/80 overflow-hidden no-print">
+            <div class="px-6 py-4 bg-slate-50/80 border-b border-slate-200/80 flex justify-between items-center">
+                <div class="flex items-center gap-2">
+                    <i data-lucide="plus-circle" class="w-5 h-5 text-indigo-600" id="form-icon"></i>
+                    <h2 id="form-title" class="font-semibold text-slate-800">Tambah Rekod Pembaikian Baru</h2>
+                </div>
+                <button type="button" id="cancel-edit-btn" onclick="resetForm()" class="hidden text-xs font-medium text-rose-600 hover:text-rose-700 bg-rose-50 px-3 py-1.5 rounded-lg transition">
+                    Batal Kemaskini
+                </button>
+            </div>
+            
+            <form id="repair-form" onsubmit="handleFormSubmit(event)" class="p-6">
+                <input type="hidden" id="edit-id" value="">
+                
+                <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-5">
+                    <!-- Tarikh -->
+                    <div>
+                        <label for="input-date" class="block text-xs font-semibold text-slate-600 uppercase mb-1.5">Tarikh *</label>
+                        <input type="date" id="input-date" required 
+                            class="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-300 rounded-xl text-sm focus:bg-white focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500 outline-none transition">
+                    </div>
+
+                    <!-- Phone Model -->
+                    <div>
+                        <label for="input-model" class="block text-xs font-semibold text-slate-600 uppercase mb-1.5">Phone Model *</label>
+                        <input type="text" id="input-model" placeholder="Cth: iPhone 13 Pro / Samsung A54" required 
+                            class="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-300 rounded-xl text-sm focus:bg-white focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500 outline-none transition">
+                    </div>
+
+                    <!-- Problem -->
+                    <div>
+                        <label for="input-problem" class="block text-xs font-semibold text-slate-600 uppercase mb-1.5">Problem / Kerosakan *</label>
+                        <input type="text" id="input-problem" placeholder="Cth: Tukar LCD / Bateri Kembung" required 
+                            class="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-300 rounded-xl text-sm focus:bg-white focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500 outline-none transition">
+                    </div>
+
+                    <!-- Seller / Pembekal -->
+                    <div>
+                        <label for="input-seller" class="block text-xs font-semibold text-slate-600 uppercase mb-1.5">Seller / Pembekal Part *</label>
+                        <input type="text" id="input-seller" placeholder="Cth: Shopee / Kedai Ah Chong / Ori" required 
+                            class="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-300 rounded-xl text-sm focus:bg-white focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500 outline-none transition">
+                    </div>
+
+                    <!-- Cost (Kos Modal) -->
+                    <div>
+                        <label for="input-cost" class="block text-xs font-semibold text-slate-600 uppercase mb-1.5">Cost / Kos Modal (RM) *</label>
+                        <div class="relative">
+                            <span class="absolute left-3.5 top-2.5 text-sm font-medium text-slate-400">RM</span>
+                            <input type="number" id="input-cost" step="0.01" min="0" placeholder="0.00" required oninput="updateLiveProfitPreview()"
+                                class="w-full pl-11 pr-3.5 py-2.5 bg-slate-50 border border-slate-300 rounded-xl text-sm focus:bg-white focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500 outline-none transition">
+                        </div>
+                    </div>
+
+                    <!-- Price (Harga Jual) -->
+                    <div>
+                        <label for="input-price" class="block text-xs font-semibold text-slate-600 uppercase mb-1.5">Price / Harga Caj (RM) *</label>
+                        <div class="relative">
+                            <span class="absolute left-3.5 top-2.5 text-sm font-medium text-slate-400">RM</span>
+                            <input type="number" id="input-price" step="0.01" min="0" placeholder="0.00" required oninput="updateLiveProfitPreview()"
+                                class="w-full pl-11 pr-3.5 py-2.5 bg-slate-50 border border-slate-300 rounded-xl text-sm focus:bg-white focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500 outline-none transition">
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Bar Bawah Borang: Pratonton Untung & Butang Simpan -->
+                <div class="mt-6 pt-4 border-t border-slate-100 flex flex-col sm:flex-row justify-between items-center gap-4">
+                    <div class="flex items-center gap-2 text-sm">
+                        <span class="text-slate-500">Anggaran Untung Rekod Ini:</span>
+                        <span id="live-profit-preview" class="font-bold text-emerald-600 bg-emerald-50 px-2.5 py-1 rounded-lg">RM 0.00</span>
+                    </div>
+                    
+                    <button type="submit" id="submit-btn" class="w-full sm:w-auto flex items-center justify-center gap-2 bg-indigo-600 hover:bg-indigo-700 text-white font-semibold px-6 py-2.5 rounded-xl shadow-sm hover:shadow transition cursor-pointer">
+                        <i data-lucide="save" class="w-4 h-4"></i>
+                        <span id="submit-btn-text">Simpan Rekod</span>
+                    </button>
+                </div>
+            </form>
+        </section>
+
+        <!-- Bahagian Penapis (Filters) & Carian -->
+        <section class="bg-white p-5 rounded-2xl shadow-sm border border-slate-200/80 space-y-4 no-print">
+            <div class="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-2">
+                <div class="flex items-center gap-2">
+                    <i data-lucide="filter" class="w-4 h-4 text-indigo-600"></i>
+                    <h3 class="font-semibold text-sm text-slate-800">Tapis & Cari Rekod</h3>
+                </div>
+                <button onclick="resetFilters()" class="text-xs font-medium text-indigo-600 hover:text-indigo-800 flex items-center gap-1 transition">
+                    <i data-lucide="rotate-ccw" class="w-3.5 h-3.5"></i>
+                    Set Semula Penapis
+                </button>
+            </div>
+
+            <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+                <!-- Filter Bulan -->
+                <div>
+                    <label for="filter-month" class="block text-xs font-medium text-slate-500 mb-1">Tapis Mengikut Bulan</label>
+                    <input type="month" id="filter-month" onchange="onMonthFilterChange()"
+                        class="w-full px-3 py-2 bg-slate-50 border border-slate-300 rounded-xl text-sm focus:bg-white focus:ring-2 focus:ring-indigo-500 outline-none">
+                </div>
+
+                <!-- Filter Tarikh Spesifik -->
+                <div>
+                    <label for="filter-date" class="block text-xs font-medium text-slate-500 mb-1">Tapis Tarikh Spesifik</label>
+                    <input type="date" id="filter-date" onchange="onDateFilterChange()"
+                        class="w-full px-3 py-2 bg-slate-50 border border-slate-300 rounded-xl text-sm focus:bg-white focus:ring-2 focus:ring-indigo-500 outline-none">
+                </div>
+
+                <!-- Filter Seller -->
+                <div>
+                    <label for="filter-seller" class="block text-xs font-medium text-slate-500 mb-1">Tapis Seller</label>
+                    <select id="filter-seller" onchange="renderTable()"
+                        class="w-full px-3 py-2 bg-slate-50 border border-slate-300 rounded-xl text-sm focus:bg-white focus:ring-2 focus:ring-indigo-500 outline-none">
+                        <option value="">Semua Seller</option>
+                    </select>
+                </div>
+
+                <!-- Carian Teks (Model / Problem) -->
+                <div>
+                    <label for="filter-search" class="block text-xs font-medium text-slate-500 mb-1">Cari Model / Problem</label>
+                    <div class="relative">
+                        <i data-lucide="search" class="w-4 h-4 text-slate-400 absolute left-3 top-2.5"></i>
+                        <input type="text" id="filter-search" oninput="renderTable()" placeholder="Taip carian..."
+                            class="w-full pl-9 pr-3 py-2 bg-slate-50 border border-slate-300 rounded-xl text-sm focus:bg-white focus:ring-2 focus:ring-indigo-500 outline-none">
+                    </div>
+                </div>
+            </div>
+        </section>
+
+        <!-- Jadual Senarai Rekod -->
+        <section class="bg-white rounded-2xl shadow-sm border border-slate-200/80 overflow-hidden">
+            <div class="overflow-x-auto">
+                <table class="w-full text-left border-collapse">
+                    <thead>
+                        <tr class="bg-slate-100/80 border-b border-slate-200 text-xs font-bold uppercase tracking-wider text-slate-600">
+                            <th class="py-3.5 px-4">Tarikh</th>
+                            <th class="py-3.5 px-4">Bulan</th>
+                            <th class="py-3.5 px-4">Phone Model</th>
+                            <th class="py-3.5 px-4">Problem</th>
+                            <th class="py-3.5 px-4">Seller</th>
+                            <th class="py-3.5 px-4 text-right">Cost (RM)</th>
+                            <th class="py-3.5 px-4 text-right">Price (RM)</th>
+                            <th class="py-3.5 px-4 text-right">Untung (RM)</th>
+                            <th class="py-3.5 px-4 text-center no-print">Tindakan</th>
+                        </tr>
+                    </thead>
+                    <tbody id="records-tbody" class="divide-y divide-slate-100 text-sm">
+                        <!-- Baris data akan dijana secara dinamik oleh JavaScript -->
+                    </tbody>
+                    <!-- Baris Grand Total di bahagian bawah jadual -->
+                    <tfoot id="records-tfoot" class="bg-slate-800 text-white font-semibold text-sm">
+                        <tr>
+                            <td colspan="5" class="py-4 px-4 text-right uppercase tracking-wider text-xs text-slate-300">
+                                Grand Total (Paparan Semasa):
+                            </td>
+                            <td id="tfoot-cost" class="py-4 px-4 text-right text-rose-300 font-mono">RM 0.00</td>
+                            <td id="tfoot-price" class="py-4 px-4 text-right text-indigo-300 font-mono">RM 0.00</td>
+                            <td id="tfoot-profit" class="py-4 px-4 text-right text-emerald-400 font-mono font-bold">RM 0.00</td>
+                            <td class="py-4 px-4 no-print"></td>
+                        </tr>
+                    </tfoot>
+                </table>
+            </div>
+
+            <!-- Paparan Kosong (Empty State) -->
+            <div id="empty-state" class="hidden py-12 px-4 text-center">
+                <div class="w-16 h-16 bg-slate-100 text-slate-400 rounded-full flex items-center justify-center mx-auto mb-3">
+                    <i data-lucide="clipboard-x" class="w-8 h-8"></i>
+                </div>
+                <h4 class="text-slate-700 font-semibold">Tiada rekod pembaikian ditemui</h4>
+                <p class="text-slate-500 text-sm mt-1">Sila tambah rekod baru menggunakan borang di atas atau ubah tetapan penapis anda.</p>
+            </div>
+        </section>
+
+    </main>
+
+    <!-- Modal Pengesahan Padam (Ganti window.confirm) -->
+    <div id="delete-modal" class="fixed inset-0 bg-slate-900/50 backdrop-blur-xs z-50 hidden items-center justify-center p-4">
+        <div class="bg-white rounded-2xl max-w-sm w-full p-6 shadow-xl animate-fade-in">
+            <div class="w-12 h-12 rounded-full bg-rose-100 text-rose-600 flex items-center justify-center mb-4">
+                <i data-lucide="trash-2" class="w-6 h-6"></i>
+            </div>
+            <h3 class="text-lg font-bold text-slate-800">Padam Rekod Ini?</h3>
+            <p class="text-sm text-slate-500 mt-1">Adakah anda pasti mahu memadam rekod pembaikian <span id="delete-item-name" class="font-semibold text-slate-700"></span>? Tindakan ini tidak boleh dikembalikan.</p>
+            
+            <div class="mt-6 flex justify-end gap-3">
+                <button onclick="closeDeleteModal()" class="px-4 py-2 text-sm font-medium text-slate-600 bg-slate-100 hover:bg-slate-200 rounded-xl transition">
+                    Batal
+                </button>
+                <button id="confirm-delete-btn" class="px-4 py-2 text-sm font-medium text-white bg-rose-600 hover:bg-rose-700 rounded-xl shadow-sm transition">
+                    Ya, Padam
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Logik Aplikasi JavaScript -->
+    <script>
+        // Nama bulan dalam Bahasa Melayu untuk paparan kemas
+        const NAMA_BULAN = [
+            "Januari", "Februari", "Mac", "April", "Mei", "Jun",
+            "Julai", "Ogos", "September", "Oktober", "November", "Disember"
+        ];
+
+        // Kunci penyimpanan kekal dalam pelayar (localStorage)
+        const STORAGE_KEY = 'zackmeri69_repair_records_v1';
+
+        // ====== KONFIGURASI LOG MASUK & SIMPANAN GOOGLE ======
+        // 1) Cipta OAuth Client ID (Web application) di https://console.cloud.google.com/
+        // 2) Aktifkan Google Drive API
+        // 3) Tambah origin halaman ini (cth: http://localhost:8000) ke Authorized JavaScript origins
+        // 4) Tampal Client ID di bawah dan buka halaman melalui http(s), BUKAN file://
+        const GOOGLE_CONFIG = {
+            CLIENT_ID: 'GANTI_DENGAN_CLIENT_ID_ANDA.apps.googleusercontent.com',
+            DRIVE_FILE_NAME: 'zackmeri69_fixtrack_records.json',
+            SCOPE: 'openid email profile https://www.googleapis.com/auth/drive.file'
+        };
+        const GOOGLE_USER_KEY = 'zackmeri69_google_user_v1';
+        const DRIVE_FILE_ID_KEY = 'zackmeri69_drive_file_id_v1';
+
+        // Muat turun data dari localStorage (Bermula kosong jika tiada data)
+        let repairRecords = loadRecordsFromStorage();
+
+        let recordIdToDelete = null;
+
+        // ====== KEADAAN LOG MASUK & PENYEGERAKAN GOOGLE ======
+        let googleToken = null;
+        let googleTokenExpiry = 0;
+        let googleUser = null;
+        let tokenClient = null;
+        let driveFileId = null;
+        let pendingAuthAction = null;
+        let silentRestoreAttempted = false;
+        let uploadTimer = null;
+        let uploadInFlight = false;
+        let uploadQueued = false;
+
+        // Fungsi membaca rekod dari penyimpanan kekal
+        function loadRecordsFromStorage() {
+            try {
+                const savedData = localStorage.getItem(STORAGE_KEY);
+                if (!savedData) return [];
+                const parsed = JSON.parse(savedData);
+                return Array.isArray(parsed) ? parsed.map(normalizeRecord).filter(Boolean) : [];
+            } catch (error) {
+                console.error('Gagal memuatkan rekod:', error);
+                return [];
+            }
+        }
+
+        // Pastikan bentuk rekod konsisten (untuk data lama atau dari Google Drive)
+        function normalizeRecord(raw) {
+            if (!raw || typeof raw !== 'object') return null;
+            const date = typeof raw.date === 'string' ? raw.date : '';
+            const model = String(raw.model ?? '').trim();
+            if (!date || !model) return null;
+            const id = (typeof raw.id === 'string' && raw.id)
+                ? raw.id
+                : 'rec-' + Date.now() + '-' + Math.random().toString(36).slice(2, 7);
+            return {
+                id,
+                date,
+                model,
+                problem: String(raw.problem ?? '').trim(),
+                seller: String(raw.seller ?? '').trim(),
+                cost: Number(raw.cost) || 0,
+                price: Number(raw.price) || 0,
+                updatedAt: typeof raw.updatedAt === 'string' && raw.updatedAt ? raw.updatedAt : date
+            };
+        }
+
+        function getRecordScore(record) {
+            return Date.parse(record.updatedAt) || Date.parse(record.date) || 0;
+        }
+
+        // Gabungkan rekod setempat dan rekod Google Drive tanpa pertindihan
+        function mergeRecordLists(localList, remoteList) {
+            const merged = new Map();
+            remoteList.forEach(record => merged.set(record.id, record));
+            localList.forEach(record => {
+                const existing = merged.get(record.id);
+                if (!existing || getRecordScore(record) >= getRecordScore(existing)) {
+                    merged.set(record.id, record);
+                }
+            });
+            return [...merged.values()].sort((a, b) => (b.date || '').localeCompare(a.date || ''));
+        }
+
+        // Simpan rekod ke localStorage sahaja
+        function saveRecordsLocally() {
+            try {
+                localStorage.setItem(STORAGE_KEY, JSON.stringify(repairRecords));
+            } catch (error) {
+                console.error('Gagal menyimpan rekod:', error);
+                showToast('Amaran: Gagal menyimpan ke memori pelayar.', 'error');
+            }
+        }
+
+        // Fungsi menyimpan rekod ke penyimpanan kekal (+ Google Drive jika log masuk)
+        function saveRecordsToStorage() {
+            saveRecordsLocally();
+            if (googleToken) {
+                scheduleDriveUpload();
+            }
+        }
+
+        // Inisialisasi apabila halaman siap dimuatkan
+        document.addEventListener('DOMContentLoaded', () => {
+            // Set tarikh hari ini sebagai lalai pada borang
+            const today = new Date().toISOString().split('T')[0];
+            document.getElementById('input-date').value = today;
+
+            // Papar ikon Lucide
+            lucide.createIcons();
+
+            // Kemaskini senarai dropdown seller dan papar jadual
+            updateSellerDropdown();
+            renderTable();
+
+            // Sediakan log masuk Google (jika sudah dikonfigurasi)
+            initGoogleAuth();
+        });
+
+        // Format nombor kepada mata wang RM
+        function formatRM(amount) {
+            return 'RM ' + Number(amount).toLocaleString('en-MY', {
+                minimumFractionDigits: 2,
+                maximumFractionDigits: 2
+            });
+        }
+
+        // Dapatkan nama bulan dan tahun dari string tarikh YYYY-MM-DD
+        function getMonthDisplay(dateString) {
+            if (!dateString) return '-';
+            const parts = dateString.split('-');
+            if (parts.length < 2) return dateString;
+            const year = parts[0];
+            const monthIndex = parseInt(parts[1], 10) - 1;
+            return `${NAMA_BULAN[monthIndex]} ${year}`;
+        }
+
+        // Format tarikh kepada DD/MM/YYYY
+        function formatDateDisplay(dateString) {
+            if (!dateString) return '-';
+            const [year, month, day] = dateString.split('-');
+            return `${day}/${month}/${year}`;
+        }
+
+        // Pratonton untung secara langsung semasa menaip Cost & Price
+        function updateLiveProfitPreview() {
+            const cost = parseFloat(document.getElementById('input-cost').value) || 0;
+            const price = parseFloat(document.getElementById('input-price').value) || 0;
+            const profit = price - cost;
+            
+            const previewEl = document.getElementById('live-profit-preview');
+            previewEl.textContent = formatRM(profit);
+            
+            if (profit < 0) {
+                previewEl.className = 'font-bold text-rose-600 bg-rose-50 px-2.5 py-1 rounded-lg';
+            } else {
+                previewEl.className = 'font-bold text-emerald-600 bg-emerald-50 px-2.5 py-1 rounded-lg';
+            }
+        }
+
+        // Tambah atau Kemaskini Rekod
+        function handleFormSubmit(event) {
+            event.preventDefault();
+
+            const editId = document.getElementById('edit-id').value;
+            const date = document.getElementById('input-date').value;
+            const model = document.getElementById('input-model').value.trim();
+            const problem = document.getElementById('input-problem').value.trim();
+            const seller = document.getElementById('input-seller').value.trim();
+            const cost = parseFloat(document.getElementById('input-cost').value) || 0;
+            const price = parseFloat(document.getElementById('input-price').value) || 0;
+            const updatedAt = new Date().toISOString();
+
+            if (editId) {
+                // Kemaskini rekod sedia ada
+                const index = repairRecords.findIndex(r => r.id === editId);
+                if (index !== -1) {
+                    repairRecords[index] = { id: editId, date, model, problem, seller, cost, price, updatedAt };
+                    showToast('Rekod berjaya dikemaskini & disimpan!', 'success');
+                }
+            } else {
+                // Tambah rekod baru
+                const newRecord = {
+                    id: 'rec-' + Date.now(),
+                    date,
+                    model,
+                    problem,
+                    seller,
+                    cost,
+                    price,
+                    updatedAt
+                };
+                repairRecords.unshift(newRecord); // Letak di bahagian paling atas
+                showToast('Rekod baru berjaya disimpan kekal!', 'success');
+            }
+
+            saveRecordsToStorage(); // Simpan ke memori kekal
+            resetForm();
+            updateSellerDropdown();
+            renderTable();
+        }
+
+        // Sediakan borang untuk mod kemaskini (Edit)
+        function editRecord(id) {
+            const record = repairRecords.find(r => r.id === id);
+            if (!record) return;
+
+            document.getElementById('edit-id').value = record.id;
+            document.getElementById('input-date').value = record.date;
+            document.getElementById('input-model').value = record.model;
+            document.getElementById('input-problem').value = record.problem;
+            document.getElementById('input-seller').value = record.seller;
+            document.getElementById('input-cost').value = record.cost;
+            document.getElementById('input-price').value = record.price;
+
+            // Tukar paparan UI borang ke mod Edit
+            document.getElementById('form-title').textContent = 'Kemaskini Rekod Pembaikian';
+            document.getElementById('submit-btn-text').textContent = 'Kemaskini Rekod';
+            document.getElementById('cancel-edit-btn').classList.remove('hidden');
+            
+            updateLiveProfitPreview();
+
+            // Skrol ke atas borang dengan lancar
+            document.getElementById('repair-form').scrollIntoView({ behavior: 'smooth', block: 'center' });
+        }
+
+        // Tetapkan semula borang ke keadaan asal
+        function resetForm() {
+            document.getElementById('repair-form').reset();
+            document.getElementById('edit-id').value = '';
+            document.getElementById('input-date').value = new Date().toISOString().split('T')[0];
+            
+            document.getElementById('form-title').textContent = 'Tambah Rekod Pembaikian Baru';
+            document.getElementById('submit-btn-text').textContent = 'Simpan Rekod';
+            document.getElementById('cancel-edit-btn').classList.add('hidden');
+            updateLiveProfitPreview();
+        }
+
+        // Kawalan Filter Tarikh vs Bulan (Supaya tidak bertindih secara mengelirukan)
+        function onMonthFilterChange() {
+            const monthVal = document.getElementById('filter-month').value;
+            if (monthVal) {
+                document.getElementById('filter-date').value = ''; // Kosongkan tarikh spesifik jika pilih bulan
+            }
+            renderTable();
+        }
+
+        function onDateFilterChange() {
+            const dateVal = document.getElementById('filter-date').value;
+            if (dateVal) {
+                document.getElementById('filter-month').value = ''; // Kosongkan bulan jika pilih tarikh spesifik
+            }
+            renderTable();
+        }
+
+        // Set semula semua penapis
+        function resetFilters() {
+            document.getElementById('filter-month').value = '';
+            document.getElementById('filter-date').value = '';
+            document.getElementById('filter-seller').value = '';
+            document.getElementById('filter-search').value = '';
+            renderTable();
+            showToast('Semua penapis telah ditetapkan semula.', 'info');
+        }
+
+        // Kemaskini senarai pilihan Seller dalam dropdown penapis secara automatik
+        function updateSellerDropdown() {
+            const sellerSelect = document.getElementById('filter-seller');
+            const currentSelection = sellerSelect.value;
+            
+            // Dapatkan senarai unik seller
+            const uniqueSellers = [...new Set(repairRecords.map(r => r.seller))].sort();
+            
+            sellerSelect.innerHTML = '<option value="">Semua Seller</option>';
+            uniqueSellers.forEach(seller => {
+                const option = document.createElement('option');
+                option.value = seller;
+                option.textContent = seller;
+                sellerSelect.appendChild(option);
+            });
+
+            // Kekalkan pilihan semasa jika masih wujud
+            if (uniqueSellers.includes(currentSelection)) {
+                sellerSelect.value = currentSelection;
+            }
+        }
+
+        // Papar Jadual dan Kira Grand Totals
+        function renderTable() {
+            const filterMonth = document.getElementById('filter-month').value; // Format: YYYY-MM
+            const filterDate = document.getElementById('filter-date').value;   // Format: YYYY-MM-DD
+            const filterSeller = document.getElementById('filter-seller').value;
+            const filterSearch = document.getElementById('filter-search').value.toLowerCase().trim();
+
+            // Tapis rekod berdasarkan kriteria
+            const filteredRecords = repairRecords.filter(record => {
+                // Tapis Bulan
+                if (filterMonth && !record.date.startsWith(filterMonth)) {
+                    return false;
+                }
+                // Tapis Tarikh Spesifik
+                if (filterDate && record.date !== filterDate) {
+                    return false;
+                }
+                // Tapis Seller
+                if (filterSeller && record.seller !== filterSeller) {
+                    return false;
+                }
+                // Carian Teks (Model atau Problem)
+                if (filterSearch) {
+                    const matchModel = record.model.toLowerCase().includes(filterSearch);
+                    const matchProblem = record.problem.toLowerCase().includes(filterSearch);
+                    const matchSeller = record.seller.toLowerCase().includes(filterSearch);
+                    if (!matchModel && !matchProblem && !matchSeller) return false;
+                }
+                return true;
+            });
+
+            // Susun mengikut tarikh terkini
+            filteredRecords.sort((a, b) => new Date(b.date) - new Date(a.date));
+
+            const tbody = document.getElementById('records-tbody');
+            const emptyState = document.getElementById('empty-state');
+            const tfoot = document.getElementById('records-tfoot');
+
+            tbody.innerHTML = '';
+
+            let grandTotalCost = 0;
+            let grandTotalPrice = 0;
+
+            if (filteredRecords.length === 0) {
+                emptyState.classList.remove('hidden');
+                tfoot.classList.add('hidden');
+            } else {
+                emptyState.classList.add('hidden');
+                tfoot.classList.remove('hidden');
+
+                filteredRecords.forEach(record => {
+                    const profit = record.price - record.cost;
+                    grandTotalCost += record.cost;
+                    grandTotalPrice += record.price;
+
+                    const tr = document.createElement('tr');
+                    tr.className = 'hover:bg-slate-50/90 transition group';
+                    
+                    const profitBadgeClass = profit >= 0 
+                        ? 'text-emerald-700 bg-emerald-50 border-emerald-200' 
+                        : 'text-rose-700 bg-rose-50 border-rose-200';
+
+                    tr.innerHTML = `
+                        <td class="py-3.5 px-4 whitespace-nowrap font-medium text-slate-700">
+                            ${formatDateDisplay(record.date)}
+                        </td>
+                        <td class="py-3.5 px-4 whitespace-nowrap">
+                            <span class="inline-flex items-center px-2.5 py-0.5 rounded-md text-xs font-medium bg-indigo-50 text-indigo-700">
+                                ${getMonthDisplay(record.date)}
+                            </span>
+                        </td>
+                        <td class="py-3.5 px-4 font-semibold text-slate-800">
+                            ${escapeHTML(record.model)}
+                        </td>
+                        <td class="py-3.5 px-4 text-slate-600">
+                            ${escapeHTML(record.problem)}
+                        </td>
+                        <td class="py-3.5 px-4">
+                            <span class="inline-flex items-center gap-1 text-xs font-medium text-slate-600 bg-slate-100 px-2.5 py-1 rounded-lg">
+                                <i data-lucide="store" class="w-3 h-3 text-slate-400"></i>
+                                ${escapeHTML(record.seller)}
+                            </span>
+                        </td>
+                        <td class="py-3.5 px-4 text-right font-mono text-rose-600">
+                            ${record.cost.toFixed(2)}
+                        </td>
+                        <td class="py-3.5 px-4 text-right font-mono text-slate-800 font-medium">
+                            ${record.price.toFixed(2)}
+                        </td>
+                        <td class="py-3.5 px-4 text-right font-mono">
+                            <span class="inline-block px-2 py-0.5 rounded border text-xs font-bold ${profitBadgeClass}">
+                                ${profit >= 0 ? '+' : ''}${profit.toFixed(2)}
+                            </span>
+                        </td>
+                        <td class="py-3.5 px-4 text-center whitespace-nowrap no-print">
+                            <div class="flex items-center justify-center gap-1.5">
+                                <button onclick="editRecord('${record.id}')" title="Kemaskini" class="p-1.5 text-slate-400 hover:text-indigo-600 hover:bg-indigo-50 rounded-lg transition">
+                                    <i data-lucide="edit-3" class="w-4 h-4"></i>
+                                </button>
+                                <button onclick="openDeleteModal('${record.id}')" title="Padam" class="p-1.5 text-slate-400 hover:text-rose-600 hover:bg-rose-50 rounded-lg transition">
+                                    <i data-lucide="trash-2" class="w-4 h-4"></i>
+                                </button>
+                            </div>
+                        </td>
+                    `;
+                    tbody.appendChild(tr);
+                });
+            }
+
+            const grandTotalProfit = grandTotalPrice - grandTotalCost;
+
+            // Kemaskini kad statistik atas & footer jadual
+            document.getElementById('stat-count').textContent = `${filteredRecords.length} Unit`;
+            document.getElementById('stat-cost').textContent = formatRM(grandTotalCost);
+            document.getElementById('stat-price').textContent = formatRM(grandTotalPrice);
+            document.getElementById('stat-profit').textContent = formatRM(grandTotalProfit);
+
+            document.getElementById('tfoot-cost').textContent = formatRM(grandTotalCost);
+            document.getElementById('tfoot-price').textContent = formatRM(grandTotalPrice);
+            document.getElementById('tfoot-profit').textContent = formatRM(grandTotalProfit);
+
+            // Label status penapis pada kad pertama
+            const filterLabel = document.getElementById('stat-filter-label');
+            if (filterDate) {
+                filterLabel.textContent = `Tarikh: ${formatDateDisplay(filterDate)}`;
+            } else if (filterMonth) {
+                filterLabel.textContent = `Bulan: ${getMonthDisplay(filterMonth + '-01')}`;
+            } else if (filterSeller || filterSearch) {
+                filterLabel.textContent = `Ditapis (${filteredRecords.length} daripada ${repairRecords.length})`;
+            } else {
+                filterLabel.textContent = `Semua rekod keseluruhan`;
+            }
+
+            // Jana semula ikon Lucide untuk elemen baru dalam jadual
+            lucide.createIcons();
+        }
+
+        // Kawalan Modal Padam
+        function openDeleteModal(id) {
+            const record = repairRecords.find(r => r.id === id);
+            if (!record) return;
+
+            recordIdToDelete = id;
+            document.getElementById('delete-item-name').textContent = `${record.model} (${record.problem})`;
+            
+            const modal = document.getElementById('delete-modal');
+            modal.classList.remove('hidden');
+            modal.classList.add('flex');
+
+            document.getElementById('confirm-delete-btn').onclick = () => {
+                repairRecords = repairRecords.filter(r => r.id !== recordIdToDelete);
+                saveRecordsToStorage(); // Kemaskini memori kekal selepas padam
+                closeDeleteModal();
+                updateSellerDropdown();
+                renderTable();
+                showToast('Rekod telah dipadam.', 'error');
+            };
+        }
+
+        function closeDeleteModal() {
+            const modal = document.getElementById('delete-modal');
+            modal.classList.add('hidden');
+            modal.classList.remove('flex');
+            recordIdToDelete = null;
+        }
+
+        // Fungsi Eksport data ke CSV (Excel)
+        function exportToCSV() {
+            if (repairRecords.length === 0) {
+                showToast('Tiada rekod untuk dieksport.', 'error');
+                return;
+            }
+
+            const headers = ['Tarikh', 'Bulan', 'Phone Model', 'Problem', 'Seller', 'Cost (RM)', 'Price (RM)', 'Untung (RM)'];
+            const rows = repairRecords.map(r => [
+                formatDateDisplay(r.date),
+                getMonthDisplay(r.date),
+                `"${r.model.replace(/"/g, '""')}"`,
+                `"${r.problem.replace(/"/g, '""')}"`,
+                `"${r.seller.replace(/"/g, '""')}"`,
+                r.cost.toFixed(2),
+                r.price.toFixed(2),
+                (r.price - r.cost).toFixed(2)
+            ]);
+
+            // Tambah baris Grand Total di akhir CSV
+            const totalCost = repairRecords.reduce((sum, r) => sum + r.cost, 0);
+            const totalPrice = repairRecords.reduce((sum, r) => sum + r.price, 0);
+            const totalProfit = totalPrice - totalCost;
+            rows.push(['', '', '', '', 'GRAND TOTAL', totalCost.toFixed(2), totalPrice.toFixed(2), totalProfit.toFixed(2)]);
+
+            const csvContent = "data:text/csv;charset=utf-8," 
+                + headers.join(",") + "\n" 
+                + rows.map(e => e.join(",")).join("\n");
+
+            const encodedUri = encodeURI(csvContent);
+            const link = document.createElement("a");
+            link.setAttribute("href", encodedUri);
+            link.setAttribute("download", `Rekod_Pembaikian_Handphone_${new Date().toISOString().split('T')[0]}.csv`);
+            document.body.appendChild(link);
+            link.click();
+            document.body.removeChild(link);
+
+            showToast('Fail CSV berjaya dimuat turun!', 'success');
+        }
+
+        // Sistem Notifikasi Toast
+        function showToast(message, type = 'success') {
+            const container = document.getElementById('toast-container');
+            const toast = document.createElement('div');
+            
+            let bgClass = 'bg-slate-800 text-white';
+            let iconName = 'check-circle';
+            
+            if (type === 'success') {
+                bgClass = 'bg-emerald-600 text-white';
+                iconName = 'check-circle';
+            } else if (type === 'error') {
+                bgClass = 'bg-rose-600 text-white';
+                iconName = 'alert-circle';
+            } else if (type === 'info') {
+                bgClass = 'bg-indigo-600 text-white';
+                iconName = 'info';
+            }
+
+            toast.className = `${bgClass} px-4 py-3 rounded-xl shadow-lg flex items-center gap-2.5 text-sm font-medium animate-fade-in pointer-events-auto`;
+            toast.innerHTML = `
+                <i data-lucide="${iconName}" class="w-4 h-4 shrink-0"></i>
+                <span></span>
+            `;
+            toast.querySelector('span').textContent = message;
+
+            container.appendChild(toast);
+            lucide.createIcons();
+
+            setTimeout(() => {
+                toast.style.opacity = '0';
+                toast.style.transform = 'translateY(-10px)';
+                toast.style.transition = 'all 0.3s ease';
+                setTimeout(() => toast.remove(), 300);
+            }, 3000);
+        }
+
+        // ====== LOG MASUK GOOGLE & SIMPANAN DATA DI GOOGLE DRIVE ======
+
+        function isGoogleConfigured() {
+            return !!GOOGLE_CONFIG.CLIENT_ID &&
+                !GOOGLE_CONFIG.CLIENT_ID.startsWith('GANTI_') &&
+                GOOGLE_CONFIG.CLIENT_ID.includes('.apps.googleusercontent.com');
+        }
+
+        function getSavedGoogleUser() {
+            try {
+                const raw = localStorage.getItem(GOOGLE_USER_KEY);
+                return raw ? JSON.parse(raw) : null;
+            } catch (error) {
+                return null;
+            }
+        }
+
+        function saveGoogleUser(user) {
+            try {
+                if (user) {
+                    localStorage.setItem(GOOGLE_USER_KEY, JSON.stringify({
+                        name: user.name || '',
+                        email: user.email || '',
+                        picture: user.picture || ''
+                    }));
+                } else {
+                    localStorage.removeItem(GOOGLE_USER_KEY);
+                }
+            } catch (error) {
+                console.warn('Gagal menyimpan maklumat pengguna Google:', error);
+            }
+        }
+
+        // Sediakan klien token Google & cuba sambung semula sesi terdahulu
+        function initGoogleAuth() {
+            if (!isGoogleConfigured()) {
+                const notice = document.getElementById('google-setup-notice');
+                if (notice) notice.classList.remove('hidden');
+                renderGoogleAuthUI();
+                if (window.lucide) lucide.createIcons();
+                return;
+            }
+
+            if (!window.google || !google.accounts || !google.accounts.oauth2) {
+                renderGoogleAuthUI();
+                showToast('Skrip Google gagal dimuatkan. Semak sambungan internet anda.', 'error');
+                return;
+            }
+
+            if (!tokenClient) {
+                tokenClient = google.accounts.oauth2.initTokenClient({
+                    client_id: GOOGLE_CONFIG.CLIENT_ID,
+                    scope: GOOGLE_CONFIG.SCOPE,
+                    callback: handleGoogleTokenResponse,
+                    error_callback: (err) => {
+                        const wasRestore = pendingAuthAction === 'restore';
+                        pendingAuthAction = null;
+                        renderGoogleAuthUI();
+                        if (!wasRestore) {
+                            showToast('Log masuk Google dibatalkan atau gagal: ' + (err.message || err.type || 'ralat'), 'error');
+                        }
+                    }
+                });
+            }
+
+            renderGoogleAuthUI();
+
+            // Cuba pulihkan sesi secara senyap jika pengguna pernah log masuk sebelum ini
+            const savedUser = getSavedGoogleUser();
+            if (savedUser && !silentRestoreAttempted) {
+                silentRestoreAttempted = true;
+                pendingAuthAction = 'restore';
+                try {
+                    tokenClient.requestAccessToken({ prompt: '' });
+                } catch (error) {
+                    pendingAuthAction = null;
+                    renderGoogleAuthUI();
+                }
+            }
+        }
+
+        // Butang "Log Masuk Google" ditekan
+        function signInWithGoogle() {
+            if (!isGoogleConfigured()) {
+                showToast('Tetapkan GOOGLE_CONFIG.CLIENT_ID dahulu (lihat GOOGLE-LOGIN-SETUP.md).', 'info');
+                return;
+            }
+            if (!tokenClient) {
+                initGoogleAuth();
+            }
+            if (!tokenClient) {
+                showToast('Log masuk Google tidak tersedia. Cuba muat semula halaman.', 'error');
+                return;
+            }
+            pendingAuthAction = 'login';
+            try {
+                tokenClient.requestAccessToken({ prompt: 'select_account' });
+            } catch (error) {
+                pendingAuthAction = null;
+                showToast('Tidak dapat membuka tetingkap log masuk Google.', 'error');
+            }
+        }
+
+        // Terima token daripada Google selepas log masuk berjaya
+        async function handleGoogleTokenResponse(response) {
+            const action = pendingAuthAction;
+            pendingAuthAction = null;
+
+            if (!response || response.error) {
+                renderGoogleAuthUI();
+                if (action !== 'restore') {
+                    showToast('Log masuk Google gagal: ' + ((response && response.error) || 'tiada token'), 'error');
+                }
+                return;
+            }
+
+            googleToken = response.access_token;
+            googleTokenExpiry = Date.now() + ((Number(response.expires_in) || 3600) * 1000);
+
+            try {
+                googleUser = await fetchGoogleUserInfo(googleToken);
+            } catch (error) {
+                googleUser = getSavedGoogleUser() || { name: 'Akaun Google', email: '', picture: '' };
+            }
+            saveGoogleUser(googleUser);
+            renderGoogleAuthUI();
+            showToast(
+                (action === 'restore' ? 'Disambung semula sebagai ' : 'Log masuk berjaya sebagai ') +
+                (googleUser.email || googleUser.name),
+                'success'
+            );
+
+            await syncFromDrive();
+        }
+
+        async function fetchGoogleUserInfo(token) {
+            const res = await fetch('https://www.googleapis.com/oauth2/v3/userinfo', {
+                headers: { Authorization: `Bearer ${token}` }
+            });
+            if (!res.ok) throw new Error('Gagal mendapatkan maklumat pengguna Google.');
+            const data = await res.json();
+            return {
+                name: data.name || data.email || 'Akaun Google',
+                email: data.email || '',
+                picture: data.picture || ''
+            };
+        }
+
+        function renderGoogleAuthUI() {
+            const area = document.getElementById('google-auth-area');
+            if (!area) return;
+
+            if (googleToken && googleUser) {
+                const name = escapeHTML(googleUser.name || 'Akaun Google');
+                const email = escapeHTML(googleUser.email || '');
+                const hasPicture = typeof googleUser.picture === 'string' && /^https:\/\//.test(googleUser.picture);
+                const avatar = hasPicture
+                    ? `<img src="${escapeHTML(googleUser.picture)}" alt="" referrerpolicy="no-referrer" class="w-8 h-8 rounded-full object-cover border border-indigo-400/60">`
+                    : `<div class="w-8 h-8 rounded-full bg-indigo-500 text-white text-xs font-bold flex items-center justify-center">${escapeHTML((googleUser.name || 'G').charAt(0).toUpperCase())}</div>`;
+
+                area.innerHTML = `
+                    <div class="flex items-center gap-2 bg-indigo-800/70 border border-indigo-500/60 rounded-xl pl-1.5 pr-1.5 py-1.5">
+                        ${avatar}
+                        <div class="leading-tight min-w-0">
+                            <p class="text-xs font-semibold text-white max-w-[130px] truncate" title="${email || name}">${name}</p>
+                            <p class="text-[10px] text-indigo-200 flex items-center gap-1.5">
+                                <span id="sync-status-dot" class="w-1.5 h-1.5 rounded-full bg-emerald-400"></span>
+                                <span id="sync-status-text">Disimpan di Drive</span>
+                            </p>
+                        </div>
+                        <button onclick="signOutGoogle()" title="Log keluar" class="p-1.5 text-indigo-200 hover:text-white hover:bg-white/10 rounded-lg transition">
+                            <i data-lucide="log-out" class="w-4 h-4"></i>
+                        </button>
+                    </div>`;
+            } else {
+                area.innerHTML = `
+                    <button onclick="signInWithGoogle()" title="Log masuk dengan akaun Google" class="flex items-center gap-2 bg-white text-slate-700 hover:bg-slate-100 px-3.5 py-2 rounded-lg text-sm font-medium transition shadow-sm">
+                        <svg viewBox="0 0 48 48" class="w-4 h-4 shrink-0" aria-hidden="true">
+                            <path fill="#FFC107" d="M43.6 20.5H42V20H24v8h11.3C33.7 32.7 29.2 36 24 36c-6.6 0-12-5.4-12-12s5.4-12 12-12c3.1 0 5.9 1.2 8 3.1l5.7-5.7C34.6 6.1 29.6 4 24 4 12.9 4 4 12.9 4 24s8.9 20 20 20 20-8.9 20-20c0-1.3-.1-2.3-.4-3.5z"/>
+                            <path fill="#FF3D00" d="M6.3 14.7l6.6 4.8C14.7 15.1 19 12 24 12c3.1 0 5.9 1.2 8 3.1l5.7-5.7C34.6 6.1 29.6 4 24 4 16.3 4 9.7 8.3 6.3 14.7z"/>
+                            <path fill="#4CAF50" d="M24 44c5.2 0 9.9-2 13.4-5.2l-6.2-5.2C29.2 35.1 26.7 36 24 36c-5.2 0-9.6-3.3-11.3-7.9l-6.5 5C9.5 39.6 16.2 44 24 44z"/>
+                            <path fill="#1976D2" d="M43.6 20.5H42V20H24v8h11.3c-.8 2.2-2.2 4.2-4 5.6l6.2 5.2C41.4 35.3 44 30.1 44 24c0-1.3-.1-2.3-.4-3.5z"/>
+                        </svg>
+                        <span>Log Masuk Google</span>
+                    </button>`;
+            }
+
+            if (window.lucide) lucide.createIcons();
+        }
+
+        function setSyncStatus(text, state) {
+            const textEl = document.getElementById('sync-status-text');
+            const dotEl = document.getElementById('sync-status-dot');
+            if (textEl) textEl.textContent = text;
+            if (dotEl) {
+                const color = state === 'syncing'
+                    ? 'bg-amber-300 animate-pulse'
+                    : state === 'error'
+                        ? 'bg-rose-400'
+                        : 'bg-emerald-400';
+                dotEl.className = `w-1.5 h-1.5 rounded-full ${color}`;
+            }
+        }
+
+        function signOutGoogle() {
+            clearTimeout(uploadTimer);
+            if (googleToken && window.google && google.accounts && google.accounts.oauth2 && google.accounts.oauth2.revoke) {
+                try {
+                    google.accounts.oauth2.revoke(googleToken, () => {});
+                } catch (error) {
+                    console.warn('Gagal membatalkan token Google:', error);
+                }
+            }
+            googleToken = null;
+            googleTokenExpiry = 0;
+            googleUser = null;
+            pendingAuthAction = null;
+            driveFileId = null;
+            try {
+                localStorage.removeItem(DRIVE_FILE_ID_KEY);
+            } catch (error) {
+                console.warn(error);
+            }
+            saveGoogleUser(null);
+            renderGoogleAuthUI();
+            showToast('Anda telah log keluar. Rekod setempat masih disimpan dalam pelayar ini.', 'info');
+        }
+
+        function handleGoogleSessionExpired() {
+            googleToken = null;
+            googleTokenExpiry = 0;
+            googleUser = null;
+            pendingAuthAction = null;
+            renderGoogleAuthUI();
+            showToast('Sesi Google telah tamat. Sila log masuk semula untuk terus menyimpan ke Drive.', 'error');
+        }
+
+        function makeGoogleAuthError() {
+            const error = new Error('Sesi Google telah tamat.');
+            error.status = 401;
+            return error;
+        }
+
+        async function readGoogleError(res) {
+            try {
+                const data = await res.json();
+                return (data.error && data.error.message) || data.error_description || `HTTP ${res.status}`;
+            } catch (error) {
+                return `HTTP ${res.status}`;
+            }
+        }
+
+        async function findDriveFileId() {
+            if (driveFileId) return driveFileId;
+            const safeName = GOOGLE_CONFIG.DRIVE_FILE_NAME.replace(/\\/g, '\\\\').replace(/'/g, "\\'");
+            const q = encodeURIComponent(`name='${safeName}' and trashed=false`);
+            const res = await fetch(`https://www.googleapis.com/drive/v3/files?q=${q}&fields=files(id,name,modifiedTime)`, {
+                headers: { Authorization: `Bearer ${googleToken}` }
+            });
+            if (res.status === 401) throw makeGoogleAuthError();
+            if (!res.ok) throw new Error(`Google Drive (${res.status}): ${await readGoogleError(res)}`);
+            const data = await res.json();
+            if (data.files && data.files.length > 0) {
+                driveFileId = data.files[0].id;
+                try {
+                    localStorage.setItem(DRIVE_FILE_ID_KEY, driveFileId);
+                } catch (error) {
+                    console.warn(error);
+                }
+            }
+            return driveFileId;
+        }
+
+        async function downloadRecordsFromDrive() {
+            const fileId = await findDriveFileId();
+            if (!fileId) return null;
+            const res = await fetch(`https://www.googleapis.com/drive/v3/files/${encodeURIComponent(fileId)}?alt=media`, {
+                headers: { Authorization: `Bearer ${googleToken}` },
+                cache: 'no-store'
+            });
+            if (res.status === 401) throw makeGoogleAuthError();
+            if (res.status === 404) {
+                driveFileId = null;
+                try {
+                    localStorage.removeItem(DRIVE_FILE_ID_KEY);
+                } catch (error) {
+                    console.warn(error);
+                }
+                return null;
+            }
+            if (!res.ok) throw new Error(`Google Drive (${res.status}): ${await readGoogleError(res)}`);
+            const data = await res.json();
+            const list = Array.isArray(data) ? data : (Array.isArray(data.records) ? data.records : []);
+            return list.map(normalizeRecord).filter(Boolean);
+        }
+
+        async function uploadRecordsToDrive() {
+            if (!googleToken) return;
+            const fileId = await findDriveFileId();
+            const payload = JSON.stringify({
+                app: 'Zackmeri69 FixTrack',
+                version: 1,
+                updatedAt: new Date().toISOString(),
+                records: repairRecords
+            });
+
+            if (fileId) {
+                const res = await fetch(`https://www.googleapis.com/upload/drive/v3/files/${encodeURIComponent(fileId)}?uploadType=media`, {
+                    method: 'PATCH',
+                    headers: {
+                        Authorization: `Bearer ${googleToken}`,
+                        'Content-Type': 'application/json'
+                    },
+                    body: payload
+                });
+                if (res.status === 401) throw makeGoogleAuthError();
+                if (res.status === 404) {
+                    driveFileId = null;
+                    try {
+                        localStorage.removeItem(DRIVE_FILE_ID_KEY);
+                    } catch (error) {
+                        console.warn(error);
+                    }
+                    return uploadRecordsToDrive();
+                }
+                if (!res.ok) throw new Error(`Google Drive (${res.status}): ${await readGoogleError(res)}`);
+                return;
+            }
+
+            const boundary = 'zackfix' + Date.now().toString(36);
+            const metadata = JSON.stringify({
+                name: GOOGLE_CONFIG.DRIVE_FILE_NAME,
+                mimeType: 'application/json'
+            });
+            const body = `--${boundary}\r\n` +
+                `Content-Type: application/json; charset=UTF-8\r\n\r\n${metadata}\r\n` +
+                `--${boundary}\r\n` +
+                `Content-Type: application/json; charset=UTF-8\r\n\r\n${payload}\r\n` +
+                `--${boundary}--`;
+            const res = await fetch('https://www.googleapis.com/upload/drive/v3/files?uploadType=multipart&fields=id,name,modifiedTime', {
+                method: 'POST',
+                headers: {
+                    Authorization: `Bearer ${googleToken}`,
+                    'Content-Type': `multipart/related; boundary=${boundary}`
+                },
+                body
+            });
+            if (res.status === 401) throw makeGoogleAuthError();
+            if (!res.ok) throw new Error(`Google Drive (${res.status}): ${await readGoogleError(res)}`);
+            const data = await res.json();
+            if (data.id) {
+                driveFileId = data.id;
+                try {
+                    localStorage.setItem(DRIVE_FILE_ID_KEY, driveFileId);
+                } catch (error) {
+                    console.warn(error);
+                }
+            }
+        }
+
+        // Muat turun data Google Drive, gabung dengan data setempat, kemudian simpan semula
+        async function syncFromDrive() {
+            if (!googleToken) return;
+            setSyncStatus('Memuatkan data...', 'syncing');
+            try {
+                const remoteRecords = await downloadRecordsFromDrive();
+                if (remoteRecords && remoteRecords.length > 0) {
+                    repairRecords = mergeRecordLists(repairRecords, remoteRecords);
+                }
+                saveRecordsLocally();
+                updateSellerDropdown();
+                renderTable();
+
+                setSyncStatus('Menyimpan data...', 'syncing');
+                await uploadRecordsToDrive();
+                setSyncStatus('Disimpan di Drive', 'ok');
+                if (remoteRecords && remoteRecords.length > 0) {
+                    showToast(`Data Google Drive dimuatkan (${remoteRecords.length} rekod).`, 'info');
+                }
+            } catch (error) {
+                if (error.status === 401) {
+                    handleGoogleSessionExpired();
+                    return;
+                }
+                console.error('Gagal menyegerak dengan Google Drive:', error);
+                setSyncStatus('Gagal segerak', 'error');
+                showToast('Gagal menyegerak dengan Google Drive: ' + error.message, 'error');
+            }
+        }
+
+        // Jadualkan muat naik ke Google Drive selepas perubahan data
+        function scheduleDriveUpload() {
+            if (!googleToken) return;
+            setSyncStatus('Menyimpan ke Drive...', 'syncing');
+            clearTimeout(uploadTimer);
+            uploadTimer = setTimeout(flushDriveUpload, 600);
+        }
+
+        async function flushDriveUpload() {
+            if (!googleToken) return;
+            if (uploadInFlight) {
+                uploadQueued = true;
+                return;
+            }
+            uploadInFlight = true;
+            try {
+                await uploadRecordsToDrive();
+                setSyncStatus('Disimpan di Drive', 'ok');
+            } catch (error) {
+                if (error.status === 401) {
+                    handleGoogleSessionExpired();
+                    return;
+                }
+                console.error('Gagal menyimpan ke Google Drive:', error);
+                setSyncStatus('Gagal segerak', 'error');
+                showToast('Gagal menyimpan ke Google Drive: ' + error.message, 'error');
+            } finally {
+                uploadInFlight = false;
+                if (uploadQueued) {
+                    uploadQueued = false;
+                    flushDriveUpload();
+                }
+            }
+        }
+
+        // Keselamatan XSS asas untuk input teks
+        function escapeHTML(str) {
+            return String(str).replace(/[&<>'"]/g,
+                tag => ({
+                    '&': '&amp;',
+                    '<': '&lt;',
+                    '>': '&gt;',
+                    "'": '&#39;',
+                    '"': '&quot;'
+                }[tag])
+            );
+        }
+    </script>
+</body>
+</html>
