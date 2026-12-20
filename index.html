@@ -10,6 +10,8 @@
     <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&display=swap" rel="stylesheet">
     <!-- Menggunakan Lucide Icons untuk ikon yang kemas -->
     <script src="https://unpkg.com/lucide@latest"></script>
+    <!-- Pustaka SheetJS untuk eksport fail Excel (.xlsx) -->
+    <script src="https://cdn.sheetjs.com/xlsx-0.20.3/package/dist/xlsx.full.min.js"></script>
     <!-- Google Identity Services (Log Masuk Google) -->
     <script src="https://accounts.google.com/gsi/client"></script>
     <style>
@@ -53,9 +55,9 @@
             <div class="flex flex-wrap items-center gap-2 w-full sm:w-auto justify-end">
                 <!-- Kawasan Log Masuk Google -->
                 <div id="google-auth-area" class="flex items-center"></div>
-                <button onclick="exportToCSV()" class="flex items-center gap-2 bg-indigo-600 hover:bg-indigo-500 text-white px-3.5 py-2 rounded-lg text-sm font-medium transition border border-indigo-500 shadow-sm">
-                    <i data-lucide="download" class="w-4 h-4"></i>
-                    <span>Eksport CSV</span>
+                <button onclick="exportToExcel()" class="flex items-center gap-2 bg-indigo-600 hover:bg-indigo-500 text-white px-3.5 py-2 rounded-lg text-sm font-medium transition border border-indigo-500 shadow-sm">
+                    <i data-lucide="file-spreadsheet" class="w-4 h-4"></i>
+                    <span>Eksport Excel</span>
                 </button>
                 <button onclick="window.print()" class="flex items-center gap-2 bg-white text-indigo-700 hover:bg-indigo-50 px-3.5 py-2 rounded-lg text-sm font-medium transition shadow-sm">
                     <i data-lucide="printer" class="w-4 h-4"></i>
@@ -259,6 +261,33 @@
             </div>
         </section>
 
+        <!-- Bahagian Backup & Restore Data -->
+        <section class="bg-white p-5 rounded-2xl shadow-sm border border-slate-200/80 no-print">
+            <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+                <div class="flex items-start gap-3">
+                    <div class="w-10 h-10 rounded-xl bg-slate-100 text-slate-600 flex items-center justify-center shrink-0">
+                        <i data-lucide="database" class="w-5 h-5"></i>
+                    </div>
+                    <div>
+                        <h3 class="font-semibold text-sm text-slate-800">Backup &amp; Restore Data</h3>
+                        <p class="text-xs text-slate-500 mt-0.5 max-w-2xl">Simpan semua rekod sebagai fail JSON dalam storan peranti, atau pulihkan semula daripada fail backup. Jika anda log masuk Google, data yang dipulihkan akan disegerakkan ke Drive secara automatik.</p>
+                        <p id="last-backup-info" class="text-[11px] text-slate-400 mt-1"></p>
+                    </div>
+                </div>
+                <div class="flex flex-wrap items-center gap-2 shrink-0">
+                    <button type="button" onclick="backupToFile()" class="flex items-center gap-2 bg-slate-800 hover:bg-slate-700 text-white px-3.5 py-2 rounded-lg text-sm font-medium transition shadow-sm">
+                        <i data-lucide="download" class="w-4 h-4"></i>
+                        <span>Backup ke Peranti</span>
+                    </button>
+                    <button type="button" onclick="triggerRestoreFilePicker()" class="flex items-center gap-2 bg-white hover:bg-slate-50 text-slate-700 border border-slate-300 px-3.5 py-2 rounded-lg text-sm font-medium transition shadow-sm">
+                        <i data-lucide="upload" class="w-4 h-4"></i>
+                        <span>Restore dari Fail</span>
+                    </button>
+                    <input type="file" id="restore-file-input" accept=".json,application/json" class="hidden" onchange="handleRestoreFileChange(event)">
+                </div>
+            </div>
+        </section>
+
         <!-- Jadual Senarai Rekod -->
         <section class="bg-white rounded-2xl shadow-sm border border-slate-200/80 overflow-hidden">
             <div class="overflow-x-auto">
@@ -326,6 +355,40 @@
         </div>
     </div>
 
+    <!-- Modal Pilihan Mod Restore -->
+    <div id="restore-modal" class="fixed inset-0 bg-slate-900/50 backdrop-blur-xs z-50 hidden items-center justify-center p-4">
+        <div class="bg-white rounded-2xl max-w-md w-full p-6 shadow-xl animate-fade-in">
+            <div class="w-12 h-12 rounded-full bg-indigo-100 text-indigo-600 flex items-center justify-center mb-4">
+                <i data-lucide="file-json" class="w-6 h-6"></i>
+            </div>
+            <h3 class="text-lg font-bold text-slate-800">Pulihkan Data daripada Backup?</h3>
+            <p class="text-sm text-slate-500 mt-1">Fail <span id="restore-file-name" class="font-semibold text-slate-700 break-all"></span> mengandungi <span id="restore-record-count" class="font-semibold text-slate-700"></span> rekod.</p>
+
+            <div class="mt-5 space-y-3">
+                <div>
+                    <button type="button" onclick="applyRestore('merge')" class="w-full flex items-center justify-center gap-2 bg-indigo-600 hover:bg-indigo-700 text-white font-semibold px-4 py-2.5 rounded-xl shadow-sm transition text-sm">
+                        <i data-lucide="git-merge" class="w-4 h-4"></i>
+                        <span>Gabung dengan Rekod Sedia Ada</span>
+                    </button>
+                    <p class="text-[11px] text-slate-400 mt-1.5">Rekod sedia ada dikekalkan. Jika ID rekod sama, versi yang lebih baharu akan digunakan.</p>
+                </div>
+                <div>
+                    <button type="button" onclick="applyRestore('replace')" class="w-full flex items-center justify-center gap-2 bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 font-semibold px-4 py-2.5 rounded-xl transition text-sm">
+                        <i data-lucide="replace" class="w-4 h-4"></i>
+                        <span>Ganti Semua Rekod Sedia Ada</span>
+                    </button>
+                    <p class="text-[11px] text-slate-400 mt-1.5">Semua rekod sedia ada akan diganti sepenuhnya dengan kandungan fail backup.</p>
+                </div>
+            </div>
+
+            <div class="mt-5 flex justify-end">
+                <button type="button" onclick="closeRestoreModal()" class="px-4 py-2 text-sm font-medium text-slate-600 bg-slate-100 hover:bg-slate-200 rounded-xl transition">
+                    Batal
+                </button>
+            </div>
+        </div>
+    </div>
+
     <!-- Logik Aplikasi JavaScript -->
     <script>
         // Nama bulan dalam Bahasa Melayu untuk paparan kemas
@@ -336,6 +399,7 @@
 
         // Kunci penyimpanan kekal dalam pelayar (localStorage)
         const STORAGE_KEY = 'zackmeri69_repair_records_v1';
+        const LAST_BACKUP_KEY = 'zackmeri69_last_backup_v1';
 
         // ====== KONFIGURASI LOG MASUK & SIMPANAN GOOGLE ======
         // 1) Cipta OAuth Client ID (Web application) di https://console.cloud.google.com/
@@ -354,6 +418,8 @@
         let repairRecords = loadRecordsFromStorage();
 
         let recordIdToDelete = null;
+        let pendingRestoreRecords = [];
+        let pendingRestoreName = '';
 
         // ====== KEADAAN LOG MASUK & PENYEGERAKAN GOOGLE ======
         let googleToken = null;
@@ -451,6 +517,9 @@
 
             // Sediakan log masuk Google (jika sudah dikonfigurasi)
             initGoogleAuth();
+
+            // Papar maklumat backup terakhir
+            renderLastBackupInfo();
         });
 
         // Format nombor kepada mata wang RM
@@ -787,44 +856,75 @@
             recordIdToDelete = null;
         }
 
-        // Fungsi Eksport data ke CSV (Excel)
-        function exportToCSV() {
+        // Fungsi Eksport data ke fail Excel (.xlsx)
+        function exportToExcel() {
             if (repairRecords.length === 0) {
                 showToast('Tiada rekod untuk dieksport.', 'error');
                 return;
             }
+            if (typeof XLSX === 'undefined') {
+                showToast('Pustaka Excel gagal dimuatkan. Semak sambungan internet anda.', 'error');
+                return;
+            }
 
             const headers = ['Tarikh', 'Bulan', 'Phone Model', 'Problem', 'Seller', 'Cost (RM)', 'Price (RM)', 'Untung (RM)'];
-            const rows = repairRecords.map(r => [
+            const sortedRecords = repairRecords
+                .slice()
+                .sort((a, b) => (b.date || '').localeCompare(a.date || ''));
+            const rows = sortedRecords.map(r => [
                 formatDateDisplay(r.date),
                 getMonthDisplay(r.date),
-                `"${r.model.replace(/"/g, '""')}"`,
-                `"${r.problem.replace(/"/g, '""')}"`,
-                `"${r.seller.replace(/"/g, '""')}"`,
-                r.cost.toFixed(2),
-                r.price.toFixed(2),
-                (r.price - r.cost).toFixed(2)
+                r.model,
+                r.problem,
+                r.seller,
+                Number(r.cost) || 0,
+                Number(r.price) || 0,
+                (Number(r.price) || 0) - (Number(r.cost) || 0)
             ]);
 
-            // Tambah baris Grand Total di akhir CSV
-            const totalCost = repairRecords.reduce((sum, r) => sum + r.cost, 0);
-            const totalPrice = repairRecords.reduce((sum, r) => sum + r.price, 0);
+            // Tambah baris Grand Total di akhir helaian
+            const totalCost = sortedRecords.reduce((sum, r) => sum + (Number(r.cost) || 0), 0);
+            const totalPrice = sortedRecords.reduce((sum, r) => sum + (Number(r.price) || 0), 0);
             const totalProfit = totalPrice - totalCost;
-            rows.push(['', '', '', '', 'GRAND TOTAL', totalCost.toFixed(2), totalPrice.toFixed(2), totalProfit.toFixed(2)]);
+            const sheetRows = [
+                headers,
+                ...rows,
+                ['', '', '', '', 'GRAND TOTAL', totalCost, totalPrice, totalProfit]
+            ];
 
-            const csvContent = "data:text/csv;charset=utf-8," 
-                + headers.join(",") + "\n" 
-                + rows.map(e => e.join(",")).join("\n");
+            const worksheet = XLSX.utils.aoa_to_sheet(sheetRows);
+            worksheet['!cols'] = [
+                { wch: 12 }, { wch: 16 }, { wch: 24 }, { wch: 28 },
+                { wch: 22 }, { wch: 12 }, { wch: 12 }, { wch: 12 }
+            ];
 
-            const encodedUri = encodeURI(csvContent);
-            const link = document.createElement("a");
-            link.setAttribute("href", encodedUri);
-            link.setAttribute("download", `Rekod_Pembaikian_Handphone_${new Date().toISOString().split('T')[0]}.csv`);
-            document.body.appendChild(link);
-            link.click();
-            document.body.removeChild(link);
+            // Penapis automatik untuk tajuk + baris data (tidak termasuk Grand Total)
+            worksheet['!autofilter'] = {
+                ref: XLSX.utils.encode_range({
+                    s: { r: 0, c: 0 },
+                    e: { r: rows.length, c: headers.length - 1 }
+                })
+            };
 
-            showToast('Fail CSV berjaya dimuat turun!', 'success');
+            // Format nombor dua perpuluhan untuk lajur Cost, Price & Untung
+            for (let rowIndex = 1; rowIndex < sheetRows.length; rowIndex++) {
+                for (let colIndex = 5; colIndex <= 7; colIndex++) {
+                    const address = XLSX.utils.encode_cell({ r: rowIndex, c: colIndex });
+                    if (worksheet[address]) {
+                        worksheet[address].z = '#,##0.00';
+                    }
+                }
+            }
+
+            const workbook = XLSX.utils.book_new();
+            XLSX.utils.book_append_sheet(workbook, worksheet, 'Rekod Pembaikian');
+
+            const now = new Date();
+            const pad = n => String(n).padStart(2, '0');
+            const dateStamp = `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}`;
+            XLSX.writeFile(workbook, `Rekod_Pembaikian_Handphone_${dateStamp}.xlsx`);
+
+            showToast(`Fail Excel (.xlsx) berjaya dimuat turun (${sortedRecords.length} rekod).`, 'success');
         }
 
         // Sistem Notifikasi Toast
@@ -1287,6 +1387,159 @@
                     flushDriveUpload();
                 }
             }
+        }
+
+        // ====== BACKUP & RESTORE DATA (FAIL JSON) ======
+
+        // Papar tarikh backup terakhir ke peranti
+        function renderLastBackupInfo() {
+            const el = document.getElementById('last-backup-info');
+            if (!el) return;
+            let saved = null;
+            try {
+                saved = localStorage.getItem(LAST_BACKUP_KEY);
+            } catch (error) {
+                saved = null;
+            }
+            if (!saved) {
+                el.textContent = '';
+                return;
+            }
+            const date = new Date(saved);
+            el.textContent = isNaN(date.getTime())
+                ? ''
+                : `Backup terakhir ke peranti: ${date.toLocaleString('ms-MY', { dateStyle: 'medium', timeStyle: 'short' })}`;
+        }
+
+        // Muat turun semua rekod sebagai fail backup JSON
+        function backupToFile() {
+            if (repairRecords.length === 0) {
+                showToast('Tiada rekod untuk dibackup.', 'error');
+                return;
+            }
+
+            const now = new Date();
+            const backup = {
+                app: 'Zackmeri69 FixTrack',
+                type: 'backup',
+                version: 1,
+                exportedAt: now.toISOString(),
+                recordCount: repairRecords.length,
+                records: repairRecords
+            };
+
+            const pad = n => String(n).padStart(2, '0');
+            const stamp = `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}_${pad(now.getHours())}${pad(now.getMinutes())}`;
+            const fileName = `Backup_FixTrack_${stamp}.json`;
+            const blob = new Blob([JSON.stringify(backup, null, 2)], { type: 'application/json' });
+            const url = URL.createObjectURL(blob);
+            const link = document.createElement('a');
+            link.href = url;
+            link.download = fileName;
+            document.body.appendChild(link);
+            link.click();
+            document.body.removeChild(link);
+            setTimeout(() => URL.revokeObjectURL(url), 1500);
+
+            try {
+                localStorage.setItem(LAST_BACKUP_KEY, now.toISOString());
+            } catch (error) {
+                console.warn('Gagal menyimpan maklumat backup terakhir:', error);
+            }
+            renderLastBackupInfo();
+            showToast(`Backup berjaya dimuat turun (${repairRecords.length} rekod).`, 'success');
+        }
+
+        // Buka pemilih fail untuk restore
+        function triggerRestoreFilePicker() {
+            const input = document.getElementById('restore-file-input');
+            if (!input) return;
+            input.value = '';
+            input.click();
+        }
+
+        // Baca & sahkan fail backup yang dipilih
+        async function handleRestoreFileChange(event) {
+            const input = event.target;
+            const file = input.files && input.files[0];
+            if (!file) return;
+
+            try {
+                if (file.size > 5 * 1024 * 1024) {
+                    throw new Error('Saiz fail melebihi had 5 MB.');
+                }
+                const text = (await file.text()).replace(/^\uFEFF/, '');
+
+                let parsed;
+                try {
+                    parsed = JSON.parse(text);
+                } catch (error) {
+                    throw new Error('Fail bukan JSON yang sah.');
+                }
+
+                const rawList = Array.isArray(parsed)
+                    ? parsed
+                    : (parsed && Array.isArray(parsed.records) ? parsed.records : null);
+                if (!rawList) {
+                    throw new Error('Struktur fail backup tidak dikenali.');
+                }
+                const records = rawList.map(normalizeRecord).filter(Boolean);
+                if (records.length === 0) {
+                    throw new Error('Tiada rekod pembaikian yang sah dalam fail.');
+                }
+
+                pendingRestoreRecords = records;
+                pendingRestoreName = file.name;
+                document.getElementById('restore-file-name').textContent = file.name;
+                document.getElementById('restore-record-count').textContent = String(records.length);
+
+                const modal = document.getElementById('restore-modal');
+                modal.classList.remove('hidden');
+                modal.classList.add('flex');
+                if (window.lucide) lucide.createIcons();
+            } catch (error) {
+                console.error('Gagal membaca fail backup:', error);
+                showToast('Restore gagal: ' + error.message, 'error');
+            } finally {
+                input.value = '';
+            }
+        }
+
+        // Laksanakan restore mengikut mod: 'merge' atau 'replace'
+        function applyRestore(mode) {
+            if (pendingRestoreRecords.length === 0) {
+                closeRestoreModal();
+                return;
+            }
+
+            const imported = pendingRestoreRecords.map(record => ({ ...record }));
+            if (mode === 'replace') {
+                repairRecords = mergeRecordLists([], imported);
+            } else {
+                repairRecords = mergeRecordLists(repairRecords, imported);
+            }
+
+            const totalCount = repairRecords.length;
+            saveRecordsToStorage();
+            updateSellerDropdown();
+            renderTable();
+            closeRestoreModal();
+
+            if (googleToken) {
+                showToast(`Restore berjaya (${imported.length} rekod). Data sedang disegerakkan ke Google Drive.`, 'success');
+            } else {
+                showToast(`Restore berjaya (${imported.length} rekod). Jumlah rekod: ${totalCount}.`, 'success');
+            }
+        }
+
+        function closeRestoreModal() {
+            const modal = document.getElementById('restore-modal');
+            if (modal) {
+                modal.classList.add('hidden');
+                modal.classList.remove('flex');
+            }
+            pendingRestoreRecords = [];
+            pendingRestoreName = '';
         }
 
         // Keselamatan XSS asas untuk input teks
