@@ -147,7 +147,7 @@
             <form id="repair-form" onsubmit="handleFormSubmit(event)" class="p-6">
                 <input type="hidden" id="edit-id" value="">
                 
-                <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-5">
+                <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-5">
                     <!-- Tarikh -->
                     <div>
                         <label for="input-date" class="block text-xs font-semibold text-slate-600 uppercase mb-1.5">Tarikh *</label>
@@ -159,6 +159,13 @@
                     <div>
                         <label for="input-model" class="block text-xs font-semibold text-slate-600 uppercase mb-1.5">Phone Model *</label>
                         <input type="text" id="input-model" placeholder="Cth: iPhone 13 Pro / Samsung A54" required 
+                            class="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-300 rounded-xl text-sm focus:bg-white focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500 outline-none transition">
+                    </div>
+
+                    <!-- Username -->
+                    <div>
+                        <label for="input-username" class="block text-xs font-semibold text-slate-600 uppercase mb-1.5">Username</label>
+                        <input type="text" id="input-username" placeholder="Cth: @zackmeri69 / Nama Pelanggan"
                             class="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-300 rounded-xl text-sm focus:bg-white focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500 outline-none transition">
                     </div>
 
@@ -251,7 +258,7 @@
 
                 <!-- Carian Teks (Model / Problem) -->
                 <div>
-                    <label for="filter-search" class="block text-xs font-medium text-slate-500 mb-1">Cari Model / Problem</label>
+                    <label for="filter-search" class="block text-xs font-medium text-slate-500 mb-1">Cari Model / Problem / Username</label>
                     <div class="relative">
                         <i data-lucide="search" class="w-4 h-4 text-slate-400 absolute left-3 top-2.5"></i>
                         <input type="text" id="filter-search" oninput="renderTable()" placeholder="Taip carian..."
@@ -297,6 +304,7 @@
                             <th class="py-3.5 px-4">Tarikh</th>
                             <th class="py-3.5 px-4">Bulan</th>
                             <th class="py-3.5 px-4">Phone Model</th>
+                            <th class="py-3.5 px-4">Username</th>
                             <th class="py-3.5 px-4">Problem</th>
                             <th class="py-3.5 px-4">Seller</th>
                             <th class="py-3.5 px-4 text-right">Cost (RM)</th>
@@ -311,7 +319,7 @@
                     <!-- Baris Grand Total di bahagian bawah jadual -->
                     <tfoot id="records-tfoot" class="bg-slate-800 text-white font-semibold text-sm">
                         <tr>
-                            <td colspan="5" class="py-4 px-4 text-right uppercase tracking-wider text-xs text-slate-300">
+                            <td colspan="6" class="py-4 px-4 text-right uppercase tracking-wider text-xs text-slate-300">
                                 Grand Total (Paparan Semasa):
                             </td>
                             <td id="tfoot-cost" class="py-4 px-4 text-right text-rose-300 font-mono">RM 0.00</td>
@@ -412,6 +420,7 @@
             SCOPE: 'openid email profile https://www.googleapis.com/auth/drive.file'
         };
         const GOOGLE_USER_KEY = 'zackmeri69_google_user_v1';
+        const GOOGLE_TOKEN_KEY = 'zackmeri69_google_token_v1';
         const DRIVE_FILE_ID_KEY = 'zackmeri69_drive_file_id_v1';
 
         // Muat turun data dari localStorage (Bermula kosong jika tiada data)
@@ -429,6 +438,7 @@
         let driveFileId = null;
         let pendingAuthAction = null;
         let silentRestoreAttempted = false;
+        let tokenExpiryTimer = null;
         let uploadTimer = null;
         let uploadInFlight = false;
         let uploadQueued = false;
@@ -459,6 +469,7 @@
                 id,
                 date,
                 model,
+                username: String(raw.username ?? '').trim(),
                 problem: String(raw.problem ?? '').trim(),
                 seller: String(raw.seller ?? '').trim(),
                 cost: Number(raw.cost) || 0,
@@ -571,6 +582,7 @@
             const editId = document.getElementById('edit-id').value;
             const date = document.getElementById('input-date').value;
             const model = document.getElementById('input-model').value.trim();
+            const username = document.getElementById('input-username').value.trim();
             const problem = document.getElementById('input-problem').value.trim();
             const seller = document.getElementById('input-seller').value.trim();
             const cost = parseFloat(document.getElementById('input-cost').value) || 0;
@@ -585,6 +597,7 @@
                         id: editId,
                         date,
                         model,
+                        username,
                         problem,
                         seller,
                         cost,
@@ -600,6 +613,7 @@
                     id: 'rec-' + Date.now(),
                     date,
                     model,
+                    username,
                     problem,
                     seller,
                     cost,
@@ -625,6 +639,7 @@
             document.getElementById('edit-id').value = record.id;
             document.getElementById('input-date').value = record.date;
             document.getElementById('input-model').value = record.model;
+            document.getElementById('input-username').value = record.username || '';
             document.getElementById('input-problem').value = record.problem;
             document.getElementById('input-seller').value = record.seller;
             document.getElementById('input-cost').value = record.cost;
@@ -728,7 +743,8 @@
                     const matchModel = record.model.toLowerCase().includes(filterSearch);
                     const matchProblem = record.problem.toLowerCase().includes(filterSearch);
                     const matchSeller = record.seller.toLowerCase().includes(filterSearch);
-                    if (!matchModel && !matchProblem && !matchSeller) return false;
+                    const matchUsername = (record.username || '').toLowerCase().includes(filterSearch);
+                    if (!matchModel && !matchProblem && !matchSeller && !matchUsername) return false;
                 }
                 return true;
             });
@@ -778,6 +794,9 @@
                         </td>
                         <td class="py-3.5 px-4 font-semibold text-slate-800">
                             ${escapeHTML(record.model)}
+                        </td>
+                        <td class="py-3.5 px-4 text-slate-600">
+                            ${escapeHTML(record.username || '-')}
                         </td>
                         <td class="py-3.5 px-4 text-slate-600">
                             ${escapeHTML(record.problem)}
@@ -904,7 +923,7 @@
                 return;
             }
 
-            const headers = ['Tarikh', 'Bulan', 'Phone Model', 'Problem', 'Seller', 'Cost (RM)', 'Price (RM)', 'Untung (RM)', 'Status'];
+            const headers = ['Tarikh', 'Bulan', 'Phone Model', 'Username', 'Problem', 'Seller', 'Cost (RM)', 'Price (RM)', 'Untung (RM)', 'Status'];
             const sortedRecords = repairRecords
                 .slice()
                 .sort((a, b) => (b.date || '').localeCompare(a.date || ''));
@@ -912,6 +931,7 @@
                 formatDateDisplay(r.date),
                 getMonthDisplay(r.date),
                 r.model,
+                r.username || '',
                 r.problem,
                 r.seller,
                 Number(r.cost) || 0,
@@ -927,12 +947,12 @@
             const sheetRows = [
                 headers,
                 ...rows,
-                ['', '', '', '', 'GRAND TOTAL', totalCost, totalPrice, totalProfit, '']
+                ['', '', '', '', '', 'GRAND TOTAL', totalCost, totalPrice, totalProfit, '']
             ];
 
             const worksheet = XLSX.utils.aoa_to_sheet(sheetRows);
             worksheet['!cols'] = [
-                { wch: 12 }, { wch: 16 }, { wch: 24 }, { wch: 28 },
+                { wch: 12 }, { wch: 16 }, { wch: 24 }, { wch: 20 }, { wch: 28 },
                 { wch: 22 }, { wch: 12 }, { wch: 12 }, { wch: 12 }, { wch: 14 }
             ];
 
@@ -946,7 +966,7 @@
 
             // Format nombor dua perpuluhan untuk lajur Cost, Price & Untung
             for (let rowIndex = 1; rowIndex < sheetRows.length; rowIndex++) {
-                for (let colIndex = 5; colIndex <= 7; colIndex++) {
+                for (let colIndex = 6; colIndex <= 8; colIndex++) {
                     const address = XLSX.utils.encode_cell({ r: rowIndex, c: colIndex });
                     if (worksheet[address]) {
                         worksheet[address].z = '#,##0.00';
@@ -1035,7 +1055,65 @@
             }
         }
 
-        // Sediakan klien token Google & cuba sambung semula sesi terdahulu
+        // Simpan token akses Google dalam storan pelayar supaya log masuk kekal
+        // walaupun halaman ditutup dan dibuka semula (sehingga token tamat tempoh).
+        function saveGoogleToken(token, expiresAt) {
+            try {
+                if (token) {
+                    localStorage.setItem(GOOGLE_TOKEN_KEY, JSON.stringify({
+                        accessToken: token,
+                        expiresAt: expiresAt
+                    }));
+                } else {
+                    localStorage.removeItem(GOOGLE_TOKEN_KEY);
+                }
+            } catch (error) {
+                console.warn('Gagal menyimpan token Google:', error);
+            }
+        }
+
+        function loadSavedGoogleToken() {
+            try {
+                const raw = localStorage.getItem(GOOGLE_TOKEN_KEY);
+                if (!raw) return null;
+                const data = JSON.parse(raw);
+                if (!data || !data.accessToken || !data.expiresAt) {
+                    localStorage.removeItem(GOOGLE_TOKEN_KEY);
+                    return null;
+                }
+                // Beri buffer 60 saat sebelum tamat supaya tidak guna token yang hampir luput
+                if (Date.now() >= Number(data.expiresAt) - 60000) {
+                    localStorage.removeItem(GOOGLE_TOKEN_KEY);
+                    return null;
+                }
+                return { accessToken: data.accessToken, expiresAt: Number(data.expiresAt) };
+            } catch (error) {
+                return null;
+            }
+        }
+
+        function clearSavedGoogleToken() {
+            try {
+                localStorage.removeItem(GOOGLE_TOKEN_KEY);
+            } catch (error) {
+                console.warn(error);
+            }
+        }
+
+        // Apabila token tamat tempoh semasa aplikasi terbuka, papar status "Sesi tamat"
+        function scheduleTokenExpiryCheck() {
+            clearTimeout(tokenExpiryTimer);
+            tokenExpiryTimer = null;
+            if (!googleToken || !googleTokenExpiry) return;
+            const delay = Math.max(0, googleTokenExpiry - Date.now());
+            tokenExpiryTimer = setTimeout(() => {
+                if (googleToken && Date.now() >= googleTokenExpiry) {
+                    handleGoogleSessionExpired();
+                }
+            }, delay);
+        }
+
+        // Sediakan klien token Google & cuba pulihkan sesi terdahulu
         function initGoogleAuth() {
             if (!isGoogleConfigured()) {
                 const notice = document.getElementById('google-setup-notice');
@@ -1057,30 +1135,52 @@
                     scope: GOOGLE_CONFIG.SCOPE,
                     callback: handleGoogleTokenResponse,
                     error_callback: (err) => {
-                        const wasRestore = pendingAuthAction === 'restore';
+                        const action = pendingAuthAction;
                         pendingAuthAction = null;
                         renderGoogleAuthUI();
-                        if (!wasRestore) {
+                        if (action === 'resume') {
+                            showToast('Tidak dapat menyambung sesi Google: ' + (err.message || err.type || 'ralat'), 'error');
+                        } else if (action !== 'restore') {
                             showToast('Log masuk Google dibatalkan atau gagal: ' + (err.message || err.type || 'ralat'), 'error');
                         }
                     }
                 });
             }
 
-            renderGoogleAuthUI();
-
-            // Cuba pulihkan sesi secara senyap jika pengguna pernah log masuk sebelum ini
             const savedUser = getSavedGoogleUser();
-            if (savedUser && !silentRestoreAttempted) {
-                silentRestoreAttempted = true;
-                pendingAuthAction = 'restore';
-                try {
-                    tokenClient.requestAccessToken({ prompt: '' });
-                } catch (error) {
-                    pendingAuthAction = null;
-                    renderGoogleAuthUI();
-                }
+            const savedToken = loadSavedGoogleToken();
+
+            if (savedToken) {
+                // Log masuk dipulihkan terus daripada token tersimpan (tanpa popup)
+                googleToken = savedToken.accessToken;
+                googleTokenExpiry = savedToken.expiresAt;
+                googleUser = savedUser || { name: 'Akaun Google', email: '', picture: '' };
+                renderGoogleAuthUI();
+                scheduleTokenExpiryCheck();
+                syncFromDrive();
+                return;
             }
+
+            if (savedUser) {
+                // Ada akaun diingati tetapi token sudah tamat; cuba sambung secara senyap
+                googleUser = savedUser;
+                renderGoogleAuthUI();
+                if (!silentRestoreAttempted) {
+                    silentRestoreAttempted = true;
+                    pendingAuthAction = 'restore';
+                    setSyncStatus('Menyambung semula...', 'syncing');
+                    try {
+                        tokenClient.requestAccessToken({ prompt: '' });
+                    } catch (error) {
+                        pendingAuthAction = null;
+                        renderGoogleAuthUI();
+                    }
+                }
+                return;
+            }
+
+            googleUser = null;
+            renderGoogleAuthUI();
         }
 
         // Butang "Log Masuk Google" ditekan
@@ -1105,6 +1205,28 @@
             }
         }
 
+        // Sambung semula sesi Google menggunakan akaun yang diingati (tanpa pilih akaun)
+        function resumeGoogleSession() {
+            if (!isGoogleConfigured()) {
+                showToast('Tetapkan GOOGLE_CONFIG.CLIENT_ID dahulu (lihat GOOGLE-LOGIN-SETUP.md).', 'info');
+                return;
+            }
+            if (!tokenClient) {
+                initGoogleAuth();
+            }
+            if (!tokenClient) {
+                showToast('Log masuk Google tidak tersedia. Cuba muat semula halaman.', 'error');
+                return;
+            }
+            pendingAuthAction = 'resume';
+            try {
+                tokenClient.requestAccessToken({ prompt: '' });
+            } catch (error) {
+                pendingAuthAction = null;
+                showToast('Tidak dapat membuka tetingkap sesi Google.', 'error');
+            }
+        }
+
         // Terima token daripada Google selepas log masuk berjaya
         async function handleGoogleTokenResponse(response) {
             const action = pendingAuthAction;
@@ -1112,14 +1234,19 @@
 
             if (!response || response.error) {
                 renderGoogleAuthUI();
-                if (action !== 'restore') {
+                if (action === 'resume') {
+                    showToast('Tidak dapat menyambung sesi Google: ' + ((response && response.error) || 'tiada token'), 'error');
+                } else if (action !== 'restore') {
                     showToast('Log masuk Google gagal: ' + ((response && response.error) || 'tiada token'), 'error');
                 }
                 return;
             }
 
+            const expiresIn = Number(response.expires_in) || 3600;
             googleToken = response.access_token;
-            googleTokenExpiry = Date.now() + ((Number(response.expires_in) || 3600) * 1000);
+            googleTokenExpiry = Date.now() + (expiresIn * 1000);
+            saveGoogleToken(googleToken, googleTokenExpiry);
+            scheduleTokenExpiryCheck();
 
             try {
                 googleUser = await fetchGoogleUserInfo(googleToken);
@@ -1128,9 +1255,13 @@
             }
             saveGoogleUser(googleUser);
             renderGoogleAuthUI();
+            const actionLabel = action === 'restore'
+                ? 'Disambung semula sebagai '
+                : action === 'resume'
+                    ? 'Sesi Google disambung semula sebagai '
+                    : 'Log masuk berjaya sebagai ';
             showToast(
-                (action === 'restore' ? 'Disambung semula sebagai ' : 'Log masuk berjaya sebagai ') +
-                (googleUser.email || googleUser.name),
+                actionLabel + (googleUser.email || googleUser.name),
                 'success'
             );
 
@@ -1141,7 +1272,11 @@
             const res = await fetch('https://www.googleapis.com/oauth2/v3/userinfo', {
                 headers: { Authorization: `Bearer ${token}` }
             });
-            if (!res.ok) throw new Error('Gagal mendapatkan maklumat pengguna Google.');
+            if (!res.ok) {
+                const error = new Error('Gagal mendapatkan maklumat pengguna Google.');
+                error.status = res.status;
+                throw error;
+            }
             const data = await res.json();
             return {
                 name: data.name || data.email || 'Akaun Google',
@@ -1154,7 +1289,7 @@
             const area = document.getElementById('google-auth-area');
             if (!area) return;
 
-            if (googleToken && googleUser) {
+            if (googleUser) {
                 const name = escapeHTML(googleUser.name || 'Akaun Google');
                 const email = escapeHTML(googleUser.email || '');
                 const hasPicture = typeof googleUser.picture === 'string' && /^https:\/\//.test(googleUser.picture);
@@ -1162,20 +1297,41 @@
                     ? `<img src="${escapeHTML(googleUser.picture)}" alt="" referrerpolicy="no-referrer" class="w-8 h-8 rounded-full object-cover border border-indigo-400/60">`
                     : `<div class="w-8 h-8 rounded-full bg-indigo-500 text-white text-xs font-bold flex items-center justify-center">${escapeHTML((googleUser.name || 'G').charAt(0).toUpperCase())}</div>`;
 
-                area.innerHTML = `
-                    <div class="flex items-center gap-2 bg-indigo-800/70 border border-indigo-500/60 rounded-xl pl-1.5 pr-1.5 py-1.5">
-                        ${avatar}
-                        <div class="leading-tight min-w-0">
-                            <p class="text-xs font-semibold text-white max-w-[130px] truncate" title="${email || name}">${name}</p>
-                            <p class="text-[10px] text-indigo-200 flex items-center gap-1.5">
-                                <span id="sync-status-dot" class="w-1.5 h-1.5 rounded-full bg-emerald-400"></span>
-                                <span id="sync-status-text">Disimpan di Drive</span>
-                            </p>
-                        </div>
-                        <button onclick="signOutGoogle()" title="Log keluar" class="p-1.5 text-indigo-200 hover:text-white hover:bg-white/10 rounded-lg transition">
-                            <i data-lucide="log-out" class="w-4 h-4"></i>
-                        </button>
-                    </div>`;
+                if (googleToken) {
+                    area.innerHTML = `
+                        <div class="flex items-center gap-2 bg-indigo-800/70 border border-indigo-500/60 rounded-xl pl-1.5 pr-1.5 py-1.5">
+                            ${avatar}
+                            <div class="leading-tight min-w-0">
+                                <p class="text-xs font-semibold text-white max-w-[130px] truncate" title="${email || name}">${name}</p>
+                                <p class="text-[10px] text-indigo-200 flex items-center gap-1.5">
+                                    <span id="sync-status-dot" class="w-1.5 h-1.5 rounded-full bg-emerald-400"></span>
+                                    <span id="sync-status-text">Disimpan di Drive</span>
+                                </p>
+                            </div>
+                            <button onclick="signOutGoogle()" title="Log keluar" class="p-1.5 text-indigo-200 hover:text-white hover:bg-white/10 rounded-lg transition">
+                                <i data-lucide="log-out" class="w-4 h-4"></i>
+                            </button>
+                        </div>`;
+                } else {
+                    // Akaun diingati tetapi token perlu disambung semula
+                    area.innerHTML = `
+                        <div class="flex items-center gap-2 bg-indigo-800/70 border border-amber-400/60 rounded-xl pl-1.5 pr-1.5 py-1.5">
+                            ${avatar}
+                            <div class="leading-tight min-w-0">
+                                <p class="text-xs font-semibold text-white max-w-[130px] truncate" title="${email || name}">${name}</p>
+                                <p class="text-[10px] text-amber-200 flex items-center gap-1.5">
+                                    <span id="sync-status-dot" class="w-1.5 h-1.5 rounded-full bg-amber-300"></span>
+                                    <span id="sync-status-text">Sesi tamat</span>
+                                </p>
+                            </div>
+                            <button onclick="resumeGoogleSession()" title="Sambung semula sesi Google" class="p-1.5 text-amber-100 hover:text-white hover:bg-white/10 rounded-lg transition">
+                                <i data-lucide="refresh-cw" class="w-4 h-4"></i>
+                            </button>
+                            <button onclick="signOutGoogle()" title="Log keluar" class="p-1.5 text-indigo-200 hover:text-white hover:bg-white/10 rounded-lg transition">
+                                <i data-lucide="log-out" class="w-4 h-4"></i>
+                            </button>
+                        </div>`;
+                }
             } else {
                 area.innerHTML = `
                     <button onclick="signInWithGoogle()" title="Log masuk dengan akaun Google" class="flex items-center gap-2 bg-white text-slate-700 hover:bg-slate-100 px-3.5 py-2 rounded-lg text-sm font-medium transition shadow-sm">
@@ -1208,6 +1364,8 @@
 
         function signOutGoogle() {
             clearTimeout(uploadTimer);
+            clearTimeout(tokenExpiryTimer);
+            tokenExpiryTimer = null;
             if (googleToken && window.google && google.accounts && google.accounts.oauth2 && google.accounts.oauth2.revoke) {
                 try {
                     google.accounts.oauth2.revoke(googleToken, () => {});
@@ -1220,6 +1378,7 @@
             googleUser = null;
             pendingAuthAction = null;
             driveFileId = null;
+            clearSavedGoogleToken();
             try {
                 localStorage.removeItem(DRIVE_FILE_ID_KEY);
             } catch (error) {
@@ -1231,12 +1390,16 @@
         }
 
         function handleGoogleSessionExpired() {
+            clearTimeout(tokenExpiryTimer);
+            tokenExpiryTimer = null;
             googleToken = null;
             googleTokenExpiry = 0;
-            googleUser = null;
+            clearSavedGoogleToken();
+            // Kekalkan maklumat akaun yang diingati untuk sambung semula dengan satu klik
+            googleUser = getSavedGoogleUser();
             pendingAuthAction = null;
             renderGoogleAuthUI();
-            showToast('Sesi Google telah tamat. Sila log masuk semula untuk terus menyimpan ke Drive.', 'error');
+            showToast('Sesi Google telah tamat. Klik butang sambung semula untuk terus menyimpan ke Drive.', 'error');
         }
 
         function makeGoogleAuthError() {
