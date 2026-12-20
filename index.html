@@ -297,6 +297,19 @@
 
         <!-- Jadual Senarai Rekod -->
         <section class="bg-white rounded-2xl shadow-sm border border-slate-200/80 overflow-hidden">
+            <div class="px-5 py-4 border-b border-slate-200/80 flex flex-col sm:flex-row sm:items-center justify-between gap-3 no-print">
+                <div class="flex items-center gap-2">
+                    <i data-lucide="calendar" class="w-4 h-4 text-indigo-600"></i>
+                    <h3 class="font-semibold text-sm text-slate-800">Tampilan Rekod</h3>
+                </div>
+                <div class="flex items-center gap-2">
+                    <label for="month-dropdown" class="text-xs font-medium text-slate-500 whitespace-nowrap">Pilih Bulan</label>
+                    <select id="month-dropdown" onchange="onMonthDropdownChange()"
+                        class="px-3 py-2 bg-slate-50 border border-slate-300 rounded-xl text-sm focus:bg-white focus:ring-2 focus:ring-indigo-500 outline-none min-w-[170px]">
+                        <option value="">Semua Bulan</option>
+                    </select>
+                </div>
+            </div>
             <div class="overflow-x-auto">
                 <table class="w-full text-left border-collapse">
                     <thead>
@@ -674,6 +687,7 @@
             if (monthVal) {
                 document.getElementById('filter-date').value = ''; // Kosongkan tarikh spesifik jika pilih bulan
             }
+            updateMonthDropdown();
             renderTable();
         }
 
@@ -682,6 +696,7 @@
             if (dateVal) {
                 document.getElementById('filter-month').value = ''; // Kosongkan bulan jika pilih tarikh spesifik
             }
+            updateMonthDropdown();
             renderTable();
         }
 
@@ -691,6 +706,7 @@
             document.getElementById('filter-date').value = '';
             document.getElementById('filter-seller').value = '';
             document.getElementById('filter-search').value = '';
+            updateMonthDropdown();
             renderTable();
             showToast('Semua penapis telah ditetapkan semula.', 'info');
         }
@@ -715,6 +731,47 @@
             if (uniqueSellers.includes(currentSelection)) {
                 sellerSelect.value = currentSelection;
             }
+
+            updateMonthDropdown();
+        }
+
+        // Bina pilihan dropdown bulan berdasarkan bulan yang mempunyai rekod
+        function updateMonthDropdown() {
+            const monthSelect = document.getElementById('month-dropdown');
+            if (!monthSelect) return;
+            const selectedMonth = document.getElementById('filter-month').value;
+
+            const uniqueMonths = [...new Set(
+                repairRecords
+                    .map(record => (record.date || '').slice(0, 7))
+                    .filter(month => /^\d{4}-\d{2}$/.test(month))
+            )].sort().reverse();
+
+            // Kekalkan pilihan semasa walaupun bulan itu tiada rekod (dipilih melalui input bulan)
+            if (selectedMonth && !uniqueMonths.includes(selectedMonth)) {
+                uniqueMonths.push(selectedMonth);
+                uniqueMonths.sort().reverse();
+            }
+
+            monthSelect.innerHTML = '<option value="">Semua Bulan</option>';
+            uniqueMonths.forEach(month => {
+                const option = document.createElement('option');
+                option.value = month;
+                option.textContent = getMonthDisplay(month + '-01');
+                monthSelect.appendChild(option);
+            });
+            monthSelect.value = selectedMonth || '';
+        }
+
+        // Bila dropdown bulan di bahagian tampilan rekod ditukar
+        function onMonthDropdownChange() {
+            const monthSelect = document.getElementById('month-dropdown');
+            document.getElementById('filter-month').value = monthSelect.value;
+            if (monthSelect.value) {
+                document.getElementById('filter-date').value = '';
+            }
+            updateMonthDropdown();
+            renderTable();
         }
 
         // Papar Jadual dan Kira Grand Totals
