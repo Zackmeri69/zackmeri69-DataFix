@@ -162,10 +162,10 @@
                             class="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-300 rounded-xl text-sm focus:bg-white focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500 outline-none transition">
                     </div>
 
-                    <!-- Username -->
+                    <!-- Pelanggan -->
                     <div>
-                        <label for="input-username" class="block text-xs font-semibold text-slate-600 uppercase mb-1.5">Username</label>
-                        <input type="text" id="input-username" placeholder="Cth: @zackmeri69 / Nama Pelanggan"
+                        <label for="input-username" class="block text-xs font-semibold text-slate-600 uppercase mb-1.5">Pelanggan</label>
+                        <input type="text" id="input-username" placeholder="Cth: Nama Pelanggan / @username"
                             class="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-300 rounded-xl text-sm focus:bg-white focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500 outline-none transition">
                     </div>
 
@@ -258,7 +258,7 @@
 
                 <!-- Carian Teks (Model / Problem) -->
                 <div>
-                    <label for="filter-search" class="block text-xs font-medium text-slate-500 mb-1">Cari Model / Problem / Username</label>
+                    <label for="filter-search" class="block text-xs font-medium text-slate-500 mb-1">Cari Model / Problem / Pelanggan</label>
                     <div class="relative">
                         <i data-lucide="search" class="w-4 h-4 text-slate-400 absolute left-3 top-2.5"></i>
                         <input type="text" id="filter-search" oninput="renderTable()" placeholder="Taip carian..."
@@ -304,7 +304,7 @@
                             <th class="py-3.5 px-4">Tarikh</th>
                             <th class="py-3.5 px-4">Bulan</th>
                             <th class="py-3.5 px-4">Phone Model</th>
-                            <th class="py-3.5 px-4">Username</th>
+                            <th class="py-3.5 px-4">Pelanggan</th>
                             <th class="py-3.5 px-4">Problem</th>
                             <th class="py-3.5 px-4">Seller</th>
                             <th class="py-3.5 px-4 text-right">Cost (RM)</th>
@@ -795,7 +795,7 @@
                         <td class="py-3.5 px-4 font-semibold text-slate-800">
                             ${escapeHTML(record.model)}
                         </td>
-                        <td class="py-3.5 px-4 text-slate-600">
+                        <td class="py-3.5 px-4 ${record.username ? 'text-blue-600 font-bold' : 'text-slate-400'}">
                             ${escapeHTML(record.username || '-')}
                         </td>
                         <td class="py-3.5 px-4 text-slate-600">
@@ -923,7 +923,7 @@
                 return;
             }
 
-            const headers = ['Tarikh', 'Bulan', 'Phone Model', 'Username', 'Problem', 'Seller', 'Cost (RM)', 'Price (RM)', 'Untung (RM)', 'Status'];
+            const headers = ['Tarikh', 'Bulan', 'Phone Model', 'Pelanggan', 'Problem', 'Seller', 'Cost (RM)', 'Price (RM)', 'Untung (RM)', 'Status'];
             const sortedRecords = repairRecords
                 .slice()
                 .sort((a, b) => (b.date || '').localeCompare(a.date || ''));
