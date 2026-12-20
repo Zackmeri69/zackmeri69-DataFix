@@ -463,6 +463,7 @@
                 seller: String(raw.seller ?? '').trim(),
                 cost: Number(raw.cost) || 0,
                 price: Number(raw.price) || 0,
+                status: raw.status === 'selesai' ? 'selesai' : 'dalam_proses',
                 updatedAt: typeof raw.updatedAt === 'string' && raw.updatedAt ? raw.updatedAt : date
             };
         }
@@ -580,7 +581,17 @@
                 // Kemaskini rekod sedia ada
                 const index = repairRecords.findIndex(r => r.id === editId);
                 if (index !== -1) {
-                    repairRecords[index] = { id: editId, date, model, problem, seller, cost, price, updatedAt };
+                    repairRecords[index] = {
+                        id: editId,
+                        date,
+                        model,
+                        problem,
+                        seller,
+                        cost,
+                        price,
+                        status: repairRecords[index].status || 'dalam_proses',
+                        updatedAt
+                    };
                     showToast('Rekod berjaya dikemaskini & disimpan!', 'success');
                 }
             } else {
@@ -593,6 +604,7 @@
                     seller,
                     cost,
                     price,
+                    status: 'dalam_proses',
                     updatedAt
                 };
                 repairRecords.unshift(newRecord); // Letak di bahagian paling atas
@@ -746,7 +758,10 @@
                     grandTotalPrice += record.price;
 
                     const tr = document.createElement('tr');
-                    tr.className = 'hover:bg-slate-50/90 transition group';
+                    const isDone = record.status === 'selesai';
+                    tr.className = isDone
+                        ? 'bg-emerald-100/70 hover:bg-emerald-100 transition group'
+                        : 'bg-rose-100/70 hover:bg-rose-100 transition group';
                     
                     const profitBadgeClass = profit >= 0 
                         ? 'text-emerald-700 bg-emerald-50 border-emerald-200' 
@@ -786,6 +801,9 @@
                         </td>
                         <td class="py-3.5 px-4 text-center whitespace-nowrap no-print">
                             <div class="flex items-center justify-center gap-1.5">
+                                <button onclick="toggleRecordStatus('${record.id}')" title="${isDone ? 'Selesai — klik untuk tanda Dalam Proses' : 'Dalam Proses — klik untuk tanda Selesai'}" aria-label="${isDone ? 'Tukar status ke Dalam Proses' : 'Tanda pembaikian Selesai'}" class="p-1.5 rounded-lg shadow-sm transition ${isDone ? 'bg-emerald-600 text-white hover:bg-emerald-700' : 'bg-white text-rose-600 border border-rose-300 hover:bg-rose-50'}">
+                                    <i data-lucide="check" class="w-4 h-4"></i>
+                                </button>
                                 <button onclick="editRecord('${record.id}')" title="Kemaskini" class="p-1.5 text-slate-400 hover:text-indigo-600 hover:bg-indigo-50 rounded-lg transition">
                                     <i data-lucide="edit-3" class="w-4 h-4"></i>
                                 </button>
@@ -856,6 +874,25 @@
             recordIdToDelete = null;
         }
 
+        // Tanda pembaikian Selesai / Dalam Proses
+        function toggleRecordStatus(id) {
+            const record = repairRecords.find(r => r.id === id);
+            if (!record) return;
+
+            const isNowDone = record.status !== 'selesai';
+            record.status = isNowDone ? 'selesai' : 'dalam_proses';
+            record.updatedAt = new Date().toISOString();
+
+            saveRecordsToStorage();
+            renderTable();
+            showToast(
+                isNowDone
+                    ? `${record.model} ditanda Selesai.`
+                    : `${record.model} ditanda Dalam Proses.`,
+                isNowDone ? 'success' : 'info'
+            );
+        }
+
         // Fungsi Eksport data ke fail Excel (.xlsx)
         function exportToExcel() {
             if (repairRecords.length === 0) {
@@ -867,7 +904,7 @@
                 return;
             }
 
-            const headers = ['Tarikh', 'Bulan', 'Phone Model', 'Problem', 'Seller', 'Cost (RM)', 'Price (RM)', 'Untung (RM)'];
+            const headers = ['Tarikh', 'Bulan', 'Phone Model', 'Problem', 'Seller', 'Cost (RM)', 'Price (RM)', 'Untung (RM)', 'Status'];
             const sortedRecords = repairRecords
                 .slice()
                 .sort((a, b) => (b.date || '').localeCompare(a.date || ''));
@@ -879,7 +916,8 @@
                 r.seller,
                 Number(r.cost) || 0,
                 Number(r.price) || 0,
-                (Number(r.price) || 0) - (Number(r.cost) || 0)
+                (Number(r.price) || 0) - (Number(r.cost) || 0),
+                r.status === 'selesai' ? 'Selesai' : 'Dalam Proses'
             ]);
 
             // Tambah baris Grand Total di akhir helaian
@@ -889,13 +927,13 @@
             const sheetRows = [
                 headers,
                 ...rows,
-                ['', '', '', '', 'GRAND TOTAL', totalCost, totalPrice, totalProfit]
+                ['', '', '', '', 'GRAND TOTAL', totalCost, totalPrice, totalProfit, '']
             ];
 
             const worksheet = XLSX.utils.aoa_to_sheet(sheetRows);
             worksheet['!cols'] = [
                 { wch: 12 }, { wch: 16 }, { wch: 24 }, { wch: 28 },
-                { wch: 22 }, { wch: 12 }, { wch: 12 }, { wch: 12 }
+                { wch: 22 }, { wch: 12 }, { wch: 12 }, { wch: 12 }, { wch: 14 }
             ];
 
             // Penapis automatik untuk tajuk + baris data (tidak termasuk Grand Total)
